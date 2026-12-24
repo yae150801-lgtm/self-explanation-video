@@ -14,9 +14,12 @@ KG.config = {
      目立たなくするだけで、アクセス制限ではない。 */
   staffMenu: true,
 
+  /* 評価と応答文の方式。"mock"・"template" は通信しない模擬AI。
+     "api" は自前のサーバーを経由して生成AIを使う場合の接続口で、サーバーは未作成。 */
   ai: {
-    provider: "mock",            // "mock"（模擬AI） または "api"（自前のサーバー経由で生成AIを使う）
-    endpoint: "/api/evaluate",   // provider が "api" のときの送信先
+    evaluator: "mock",           // 評価: "mock" または "api"
+    responder: "template",       // 応答文: "template" または "api"
+    endpoint: "/api/explanation",
     timeoutMs: 30000
   }
 };

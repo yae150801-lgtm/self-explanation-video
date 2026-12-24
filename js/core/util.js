@@ -22,10 +22,15 @@ window.KG = window.KG || {};
 
   /* ブラウザ内保存（使えない環境ではメモリ上だけで動く） */
   const mem = {};
+  /* Ver.2は "kg2." の領域を使う。Ver.1の "kg." は読むだけで、書き換えも削除もしない。
+     URLに ?sandbox=1 を付けると、別の領域を使う試用モードになる（自動テストでも使用）。 */
+  KG.sandbox = new URLSearchParams(location.search).has("sandbox");
+  const PRE = KG.sandbox ? "kgtest." : "kg2.";
   KG.store = {
-    get(k, d = null) { try { const v = localStorage.getItem("kg." + k); return v === null ? mem[k] ?? d : JSON.parse(v); } catch { return mem[k] ?? d; } },
-    set(k, v) { mem[k] = v; try { localStorage.setItem("kg." + k, JSON.stringify(v)); return true; } catch { return false; } },
-    del(k) { delete mem[k]; try { localStorage.removeItem("kg." + k); } catch {} }
+    get(k, d = null) { try { const v = localStorage.getItem(PRE + k); return v === null ? mem[k] ?? d : JSON.parse(v); } catch { return mem[k] ?? d; } },
+    set(k, v) { mem[k] = v; try { localStorage.setItem(PRE + k, JSON.stringify(v)); return true; } catch { return false; } },
+    del(k) { delete mem[k]; try { localStorage.removeItem(PRE + k); } catch {} },
+    v1(k) { if (KG.sandbox) return null; try { return JSON.parse(localStorage.getItem("kg." + k)); } catch { return null; } }
   };
   /* 動画本体は容量が大きいためIndexedDBへ */
   const idb = (mode, fn) => new Promise((ok, ng) => {
@@ -39,9 +44,9 @@ window.KG = window.KG || {};
     };
   });
   KG.videoStore = {
-    get: async () => { try { return await idb("readonly", s => s.get("file")); } catch { return null; } },
-    set: async f => { try { await idb("readwrite", s => s.put(f, "file")); return true; } catch { return false; } },
-    del: async () => { try { await idb("readwrite", s => s.delete("file")); } catch {} }
+    get: async () => { if (KG.sandbox) return null; try { return await idb("readonly", s => s.get("file")); } catch { return null; } },
+    set: async f => { if (KG.sandbox) return true; try { await idb("readwrite", s => s.put(f, "file")); return true; } catch { return false; } },
+    del: async () => { if (KG.sandbox) return; try { await idb("readwrite", s => s.delete("file")); } catch {} }
   };
 
   let tt;
@@ -76,6 +81,9 @@ window.KG = window.KG || {};
     try { await navigator.clipboard.writeText(t.value); KG.toast("コピーしました。"); }
     catch { t.focus(); t.select(); KG.toast("選択した内容を手動でコピーしてください。"); }
   };
+
+  /* 内容が同じなら同じ値になる短い文字列（設定の変更検知・版の照合用） */
+  KG.hash = o => { let h = 5381; for (const c of JSON.stringify(o)) h = (h * 33 ^ c.charCodeAt(0)) >>> 0; return h.toString(36); };
 
   /* できごとの通知：送る側は、受け取る機能（学習ログなど）を知らなくてよい */
   const listeners = [];

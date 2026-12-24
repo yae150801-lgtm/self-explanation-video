@@ -6,7 +6,8 @@
  *   clamp(秒) → [実際に移動できる秒, 制限の理由]
  *   blocked() → 再生できない理由（できるなら空文字）
  *   canResume() → シーク後に再生を続けてよいか
- *   onTick() onSeek() onEnded() onReady() onSource() onReviewEnd()
+ *   onState(再生中か) … 再生・停止が切り替わったとき
+ *   onTick() onSeek(先, 元) onEnded() onReady() onSource() onReviewEnd()
  *   view() → { seen, limit, marks:[{t,label,done,current}], chapters, review, idle }
  * ===================================================================== */
 window.KG = window.KG || {};
@@ -37,7 +38,7 @@ window.KG = window.KG || {};
       if (why && t > to + 0.3) toast(why);
       emit("seek", { from, to, t: to });
       player.seek(to);
-      hooks.onSeek(to);
+      hooks.onSeek(to, from);
       V.paint();
     },
     toggle() {
@@ -82,7 +83,11 @@ window.KG = window.KG || {};
         return `<button data-ch="${c.start}" class="${c === cur ? "cur" : ""}${lock ? " lock" : ""}" ${c === cur ? 'aria-current="true"' : ""}><span>${mmss(c.start)}${lock ? "　回答後" : c === cur ? "　視聴中" : ""}</span>${esc(c.title)}</button>`;
       }).join(""));
       $("review-tag").hidden = !v.review;
-      if (v.review) $("review-name").textContent = `${v.review.label}　${mmss(v.review.start)}～${mmss(v.review.end)}`;
+      if (v.review) {
+        $("review-name").textContent = `${v.review.label}　${mmss(v.review.start)}～${mmss(v.review.end)}`;
+        $("review-why").textContent = v.review.reason;
+        $("review-left").textContent = `あと${Math.max(0, Math.ceil(v.review.end - t))}秒で問いに戻ります`;
+      }
     },
 
     init(h) {
@@ -92,7 +97,7 @@ window.KG = window.KG || {};
       $("fwd").onclick = () => V.seekTo(V.time + 10);
       $("mute").onclick = () => { player.muted = !player.muted; V.paint(); };
       $("vol").oninput = e => { player.volume = +e.target.value; player.muted = false; V.paint(); };
-      $("rate").onchange = e => { player.rate = +e.target.value; };
+      $("rate").onchange = e => { emit("rate", { t: V.time, from: player.rate, to: +e.target.value }); player.rate = +e.target.value; };
       $("full").onclick = () => {
         if (document.fullscreenElement) return V.exitFull();
         const no = () => toast("この環境では全画面表示を利用できません。"), r = $("player").requestFullscreen?.();
@@ -126,7 +131,7 @@ window.KG = window.KG || {};
     const old = player; player = p; scrub = null;
     old?.destroy();
     const mine = fn => () => { if (player === p) fn(); };
-    p.on("tick", mine(() => (scrub === null ? hooks.onTick() : V.paint()))).on("state", mine(V.paint));
+    p.on("tick", mine(() => (scrub === null ? hooks.onTick() : V.paint()))).on("state", mine(() => { hooks.onState(!V.paused); V.paint(); }));
     p.on("ended", mine(() => { if (scrub === null) hooks.onEnded(); }));
     p.on("ready", mine(() => {
       p.rate = +$("rate").value; p.volume = +$("vol").value;

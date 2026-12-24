@@ -5,3 +5,7 @@
 *.zip
 # 学習ログは個人の回答を含むため、リポジトリに入れない
 learning-log_*.csv
+learning-log*.json
+summary_*.csv
+answers_*.csv
+video-events_*.csv

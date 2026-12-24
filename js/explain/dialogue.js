@@ -1,32 +1,37 @@
 /* =====================================================================
- * dialogue.js  自己説明の対話の進め方（画面表示なし）
- * 判定は KG.ai に任せ、「何回まで問い返すか」「いつ先へ進めるか」を決める。
- * record = { cleared, history, answers, rules, askedAt, reviewed, reviews }
+ * dialogue.js  1回の回答を処理する流れ（画面表示なし）
+ *   評価 → 累積評価の更新 → 支援の選択 → 再視聴区間の決定 → 応答文の生成
+ *
+ * record = {
+ *   cleared: false または終了理由,  history: 画面の対話,  askedAt, startedAt,
+ *   turns: [{ answer, single, cumulative, support, review, text }],
+ *   reviewed: { recommended, self }  前回の回答以降に再視聴したか,
+ *   reviews:  { recommended, self }  再視聴の回数
+ * }
  * ===================================================================== */
 window.KG = window.KG || {};
 
 KG.dialogue = {
-  newRecord: () => ({ cleared: false, history: [], answers: [], rules: [], askedAt: 0, reviewed: false, reviews: 0 }),
+  newRecord: () => ({ cleared: false, history: [], turns: [], askedAt: 0, startedAt: 0, reviewed: { recommended: false, self: false }, reviews: { recommended: 0, self: 0 } }),
 
-  async respond(lesson, point, record, answer) {
-    const attempt = record.answers.length + 1;
-    const result = await KG.ai.evaluate({
-      lesson: { subject: lesson.subject, title: lesson.title }, point, answer,
-      previousAnswers: [...record.answers], usedRules: [...record.rules],
-      history: record.history.map(m => ({ who: m.who, text: m.text })),
-      attempt, cumulative: lesson.options.cumulative
-    });
-    const message = { who: "ai", text: result.reply, review: result.review, trace: result.trace };
-    let cleared = false;
-    if (result.level === "sufficient") cleared = "self";
-    else if (attempt >= point.maxTurns) {
-      /* 一人で学習していても行き詰まらないよう、最大回数で解説を示して先へ進める */
-      cleared = "assisted"; message.review = null;
-      message.text = "ここまで、自分の言葉でよく考えました。ここで説明の例を確認しておきましょう。\n" + point.modelAnswer + "\n自分の説明と比べながら、続きを視聴してください。";
-      message.trace = [...result.trace, "最大対話回数に達したため、模範解答を提示"];
+  async respond(lesson, point, record, answer, use = { evaluate: KG.ai.evaluateExplanation, respond: KG.ai.generateResponse }) {
+    const turn = record.turns.length + 1, last = record.turns[record.turns.length - 1];
+    let single = null, cumulative = null;
+    if (lesson.conditions.evaluation) {
+      single = await use.evaluate({
+        lesson, point, answer, attempt: turn, previousAnswers: record.turns.map(t => t.answer),
+        shownTexts: record.history.filter(m => m.who === "ai").flatMap(m => [m.text, m.model]).filter(Boolean)
+      });
+      cumulative = KG.updateCumulativeEvaluation({ lesson, point, previous: last?.cumulative, single, turn });
     }
-    return { attempt, result, message, cleared };
+    const support = KG.selectSupport({ lesson, point, single, cumulative, turn, history: record.turns.map(t => t.support) });
+    const review = support.offerReview ? KG.recommendVideoSegment({ lesson, point, key: support.key }) : null;
+    const reply = await use.respond({ lesson, point, support, answer });
+    return {
+      turn: { answer, single, cumulative, support: { ...support, text: support.text || reply.text }, review, text: reply.text },
+      message: { who: "ai", text: reply.text, model: reply.model, review }
+    };
   },
 
-  afterReview: full => ({ who: "ai", text: (full ? "動画を振り返りましたね。確認したことをもとに、" : "問いに戻りました。") + "もう一度、自分の言葉で説明してみましょう。" })
+  afterReview: full => ({ who: "ai", text: (full ? "動画を振り返りましたね。" : "問いに戻りました。") + "確認したことをもとに、もう一度、自分の言葉で説明してみましょう。" })
 };

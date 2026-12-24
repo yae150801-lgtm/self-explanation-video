@@ -9,32 +9,49 @@
 {
   const { $, esc, rich, plain, mmss, store, toast, emit, video, explainView: panel, dialogue } = KG;
   const EPS = 0.05;
-  let S, busy = false, run = 0;
+  let S, busy = false, run = 0, self = null;
 
   /* ---------- 状態 ---------- */
-  const hash = o => { let h = 5381; for (const c of JSON.stringify(o)) h = (h * 33 ^ c.charCodeAt(0)) >>> 0; return h.toString(36); };
-  const fresh = () => ({ lesson: KG.lesson.id, rev: hash(KG.lesson), active: null, review: null, pts: {}, frontier: 0, time: 0, draft: "", complete: false });
+  const fresh = () => ({ lesson: KG.lesson.id, rev: KG.hash(KG.lesson), session: KG.log.newSession(), active: null, review: null, pts: {}, frontier: 0, time: 0, draft: "", complete: false });
   const rec = id => (S.pts[id] ||= dialogue.newRecord());
   const save = () => { if (video.info.kind) S.time = video.time; S.draft = panel.draft; store.set("state", S); };
 
+  /* 自己説明プロンプトがOFFの条件では、発問を出さずに動画だけを流す */
+  const points = () => (KG.lesson.conditions.selfExplanation ? KG.lesson.points : []);
+
   /* 動画がポイントより短い場合も、末尾で必ず発問する */
   const timeOf = p => Math.min(p.time, Math.max(0, video.duration - 0.2));
-  const gate = () => KG.lesson.points.find(p => !rec(p.id).cleared);
+  const gate = () => points().find(p => !rec(p.id).cleared);
   const limit = () => { const g = gate(); return g ? timeOf(g) : video.duration; };
-  const active = () => KG.lesson.points.find(p => p.id === S.active);
+  const active = () => points().find(p => p.id === S.active);
   const waiting = () => { const p = active(); return p && !rec(p.id).cleared ? p : null; };
 
   const renderPanel = () => {
-    KG.lesson.points.forEach(p => rec(p.id));
-    panel.render({ points: KG.lesson.points, records: S.pts, activeId: S.active, busy, reviewing: !!S.review, complete: S.complete });
+    points().forEach(p => rec(p.id));
+    panel.render({ points: points(), records: S.pts, activeId: S.active, busy, reviewing: !!S.review, complete: S.complete });
   };
   const paint = () => {
     video.paint();
-    const L = KG.lesson.points, ok = L.filter(p => rec(p.id).cleared).length;
+    const L = points(), ok = L.filter(p => rec(p.id).cleared).length;
     const pct = S.complete ? 100 : Math.min(99, Math.round(100 * S.frontier / video.duration));
-    $("p-text").textContent = `動画 ${pct}%　問い ${ok}/${L.length}`;
+    $("p-text").textContent = `動画 ${pct}%${L.length ? `　問い ${ok}/${L.length}` : ""}`;
     $("p-bar").firstElementChild.style.width = pct + "%";
     $("p-bar").setAttribute("aria-valuenow", pct);
+  };
+
+  /* ---------- 自発的な再視聴の記録 ----------
+     すでに見た場所を、勧められたのではなく自分で再生した区間 */
+  const selfStart = t => { if (!S.review && !self && t < S.frontier - 1) self = { start: t, at: Date.now(), logged: false }; };
+  const selfMark = t => {
+    if (!self || self.logged || t < self.start + 1) return;
+    self.logged = true;
+    const w = waiting(); self.point = w?.id;
+    if (w) { rec(w.id).reviewed.self = true; rec(w.id).reviews.self++; }
+    emit("self_review_start", { t: self.start, start: self.start, point: self.point });
+  };
+  const selfEnd = t => {
+    if (self?.logged) emit("self_review_end", { t, start: self.start, end: t, point: self.point });
+    self = null;
   };
 
   /* ---------- 動画との接続 ---------- */
@@ -42,6 +59,7 @@
   const onTick = () => {
     const t = video.time;
     if (S.review) return t >= Math.min(S.review.end, video.duration) - EPS ? endReview(true) : paint();
+    if (self) { selfMark(t); if (t >= S.frontier - 0.1) selfEnd(t); }
     const g = gate();
     if (g && t >= timeOf(g) - EPS / 2) {
       const at = timeOf(g);
@@ -66,7 +84,10 @@
       if (t <= far) return [Math.max(0, t), ""];
       return [far, far === g ? "この先は、問いに回答すると視聴できます。" : "まだ視聴していない部分には進めません。"];
     },
-    onSeek(to) {
+    onState(playing) { if (playing) selfStart(video.time); else selfEnd(video.time); },
+    onSeek(to, from) {
+      selfEnd(from);
+      if (!video.paused) selfStart(to);
       S.frontier = Math.max(S.frontier, to);
       if (!S.review && !gate() && to >= video.duration - EPS) finish();
       save(); paint();
@@ -83,7 +104,7 @@
     onReviewEnd: () => endReview(false),
     view: () => ({
       seen: S.frontier, limit: limit(), review: S.review, idle: !S.active, chapters: KG.lesson.chapters,
-      marks: KG.lesson.points.map((p, i) => {
+      marks: points().map((p, i) => {
         const done = !!rec(p.id).cleared, t = timeOf(p);
         return { t, done, current: p.id === S.active, label: `問い${i + 1}　${mmss(t)}　${done ? "回答済み" : "未回答"}` };
       })
@@ -94,7 +115,7 @@
   function ask(p) {
     S.active = p.id;
     const d = rec(p.id);
-    if (!d.askedAt) emit("question", { t: timeOf(p), point: p.id, question: plain(p.question) });
+    if (!d.startedAt) { d.startedAt = Date.now(); emit("question", { t: timeOf(p), point: p.id, question: plain(p.question) }); }
     d.askedAt = Date.now();
     video.exitFull();
     save(); renderPanel(); panel.focusInput();
@@ -104,16 +125,17 @@
   const submit = async text => {
     const p = waiting(), mine = run;
     if (!p || busy || S.review) return;
-    const d = rec(p.id), sec = (Date.now() - d.askedAt) / 1000;
+    const d = rec(p.id), sec = (Date.now() - d.askedAt) / 1000, askedAt = KG.stamp(new Date(d.askedAt));
     busy = true;
+    S.pending = { point: p.id, text };
     panel.draft = "";
     say(d, { who: "me", text });
     let r;
-    try { r = await dialogue.respond(KG.lesson, p, d, text); }
+    try { r = await dialogue.respond(KG.lesson, p, { ...d, history: d.history.slice(0, -1) }, text); }
     catch (e) {
       console.error(e);
       if (mine !== run) return;
-      busy = false;
+      busy = false; S.pending = null;
       d.history.pop();
       if (!panel.draft) panel.draft = text;
       save(); renderPanel();
@@ -121,16 +143,16 @@
       return toast("応答を受け取れませんでした。もう一度送信してください。");
     }
     if (mine !== run) return; // 待っている間に最初からやり直した
-    busy = false;
-    d.answers.push(text); d.rules.push(r.result.rule); d.cleared = r.cleared;
-    const name = id => p.aspects.find(a => a.id === id)?.label || id;
+    busy = false; S.pending = null;
+    const T = r.turn;
+    d.turns.push(T); d.cleared = T.support.end || false;
     emit("answer", {
-      t: timeOf(p), point: p.id, question: plain(p.question), attempt: r.attempt, answer: text, reply: plain(r.message.text), sec,
-      level: { sufficient: "十分", partial: "不足あり", unsure: "分からない" }[r.result.level] + (r.cleared === "assisted" ? "（最大回数）" : ""),
-      rule: r.result.rule, covered: r.result.covered.map(name).join(" / "), missing: r.result.missing.map(name).join(" / "),
-      reviewed: d.reviewed, source: r.result.source === "mock" ? "模擬AI" : r.result.source
+      t: timeOf(p), point: p.id, question: plain(p.question), turn: d.turns.length, askedAt, sec, answer: text, reply: plain(T.text), model: plain(r.message.model),
+      support: { kind: T.support.kind, level: T.support.level, key: T.support.key, reason: T.support.reason, end: T.support.end },
+      review: T.review, reviewedBefore: d.reviewed, single: T.single, cumulative: T.cumulative
     });
-    d.reviewed = false; d.askedAt = Date.now();
+    if (r.message.model) emit("model_shown", { t: timeOf(p), point: p.id });
+    d.reviewed = { recommended: false, self: false }; d.askedAt = Date.now();
     say(d, r.message);
     paint();
     if (d.cleared) panel.focusContinue();
@@ -151,10 +173,11 @@
     const a = active();
     if (!a || S.review) return;
     const end = Math.min(r.end, video.duration);
-    if (!(end > r.start)) return toast("この区間は、読み込まれている動画の範囲にありません。");
-    S.review = { start: r.start, end, label: r.label, from: video.time, back: timeOf(a) };
-    const d = rec(a.id); d.reviewed = true; d.reviews++;
-    emit("review_start", { t: video.time, point: a.id, rs: r.start, re: end, from: video.time, to: r.start });
+    if (!(end - 0.2 > r.start)) return toast("この区間は、読み込まれている動画の範囲にありません。");
+    selfEnd(video.time); video.pause();
+    S.review = { start: r.start, end, label: r.label, reason: r.reason, key: r.key, from: video.time, back: timeOf(a) };
+    const d = rec(a.id); d.reviewed.recommended = true; d.reviews.recommended++;
+    emit("review_start", { t: r.start, point: a.id, key: r.key, start: r.start, planned: end, from: video.time });
     video.jump(r.start);
     video.play();
     save(); renderPanel(); paint();
@@ -164,7 +187,7 @@
     const r = S.review, a = active();
     if (!r) return;
     video.pause();
-    emit("review_end", { t: video.time, point: a?.id, rs: r.start, re: r.end, from: video.time, to: r.back, full });
+    emit("review_end", { t: video.time, point: a?.id, key: r.key, start: r.start, end: video.time, planned: r.end, from: r.from, back: r.back, full });
     S.review = null;
     video.jump(r.back);
     if (a && !rec(a.id).cleared) {
@@ -183,20 +206,22 @@
     S.active = null; save(); paint(); show("done");
   }
   const renderDone = () => {
-    $("done").innerHTML = `<div class="page"><h2>学習が完了しました</h2><p class="lead">「${esc(KG.lesson.title)}」の動画を最後まで視聴しました。自分の説明を、説明の例と比べて振り返りましょう。</p>
-      ${KG.lesson.points.map((p, i) => { const d = rec(p.id); return `<section class="recap"><h3>問い${i + 1}　${rich(p.question)}</h3>
-        <div class="two"><div><h4>あなたの説明</h4>${d.answers.length ? d.answers.map(a => `<p>${esc(a)}</p>`).join("") : "<p>回答はありません。</p>"}</div><div><h4>説明の例</h4><p>${rich(p.modelAnswer)}</p></div></div>
-        <p class="meta">回答 ${d.answers.length}回　再視聴 ${d.reviews}回</p></section>`; }).join("")}
+    const showModel = KG.lesson.conditions.model;
+    $("done").innerHTML = `<div class="page"><h2>学習が完了しました</h2><p class="lead">「${esc(KG.lesson.title)}」の動画を最後まで視聴しました。${points().length ? showModel ? "自分の説明を、説明の例と比べて振り返りましょう。" : "自分の説明を振り返りましょう。" : ""}</p>
+      ${points().map((p, i) => { const d = rec(p.id); return `<section class="recap"><h3>問い${i + 1}　${rich(p.question)}</h3>
+        <div class="${showModel ? "two" : ""}"><div><h4>あなたの説明</h4>${d.turns.length ? d.turns.map(a => `<p>${esc(a.answer)}</p>`).join("") : "<p>回答はありません。</p>"}</div>${showModel ? `<div><h4>説明の例</h4><p>${rich(p.modelAnswer)}</p></div>` : ""}</div></section>`; }).join("")}
       <div class="acts start"><button class="solid" data-act="learn">動画を見直す</button><button class="line" data-act="restart">最初から学習する</button></div></div>`;
   };
 
   /* ---------- 画面の切り替え ---------- */
   function show(v) {
     if (v !== "learn") video.stop();
-    for (const id of ["learn", "done", "teacher", "logs"]) $(id).hidden = id !== v;
+    for (const id of ["learn", "done", "teacher", "logs", "research"]) $(id).hidden = id !== v;
     if (v === "done") renderDone();
     if (v === "teacher") KG.teacher.open();
     if (v === "logs") KG.logView.open();
+    if (v === "research") KG.researchView.open();
+    document.body.classList.toggle("staff", ["teacher", "logs", "research"].includes(v));
     if (v === "learn") { renderPanel(); paint(); }
     scrollTo(0, 0);
   }
@@ -211,7 +236,7 @@
         KG.baseLesson = KG.normalizeLesson(await r.json());
       } catch (e) { console.error(e); toast("教材ファイルを読み込めませんでした。デモ教材を表示します。"); }
     }
-    try { KG.lesson = KG.normalizeLesson(store.get("lesson") || KG.baseLesson); } catch { KG.lesson = KG.baseLesson; }
+    try { KG.lesson = KG.normalizeLesson(store.get("lesson") || store.v1("lesson") || KG.baseLesson); } catch { KG.lesson = KG.baseLesson; }
   };
   const loadVideo = async () => {
     const f = await KG.videoStore.get();
@@ -220,12 +245,12 @@
     else video.useDemo(KG.lesson.video.demoDeck);
   };
   const reset = () => {
-    run++; busy = false;
+    run++; busy = false; self = null;
     video.pause();
     S = fresh(); panel.draft = "";
+    emit("session", { id: S.session });
     video.jump(0);
     store.set("state", S);
-    emit("start");
   };
   const header = () => { $("h-subject").textContent = KG.lesson.subject; $("h-title").textContent = KG.lesson.title; };
 
@@ -236,7 +261,7 @@
     async applyLesson(lesson) {
       KG.lesson = lesson;
       /* 配布教材と同じなら保存しない（配布教材の更新が届くようにするため） */
-      if (JSON.stringify(lesson) === JSON.stringify(KG.baseLesson)) store.del("lesson"); else store.set("lesson", lesson);
+      if (JSON.stringify(lesson) === JSON.stringify(KG.baseLesson) && !store.v1("lesson")) store.del("lesson"); else store.set("lesson", lesson);
       video.close(); reset(); header(); await loadVideo();
     },
     async setVideo(file) { reset(); video.useFile(file); return KG.videoStore.set(file); },
@@ -257,10 +282,6 @@
       if (act === "restart") { if (await KG.ask("最初から学習しますか。対話の内容は画面から消えます（学習ログには残ります）。", "最初から学習する")) KG.app.restart(); }
       else show(act);
     });
-    const trace = on => document.body.classList.toggle("tracing", on);
-    $("show-trace").checked = !$("staff").hidden && !!store.get("trace", false);
-    trace($("show-trace").checked);
-    $("show-trace").onchange = e => { store.set("trace", e.target.checked); trace(e.target.checked); };
   };
 
   /* ---------- 画面が真っ白にならないための受け皿 ---------- */
@@ -274,14 +295,23 @@
   (async () => {
     await loadLesson();
     const old = store.get("state"), blank = fresh();
-    const usable = old && old.pts && old.lesson === blank.lesson && (!old.rev || old.rev === blank.rev);
-    S = usable ? { ...blank, ...old, rev: blank.rev, review: null } : blank;
+    const usable = old && old.pts && old.lesson === blank.lesson && old.rev === blank.rev;
+    S = usable ? { ...blank, ...old, review: null } : blank;
     if (S.active && !active()) S.active = null;
+    /* 応答を待つ間に閉じられた回答は、入力欄に戻す */
+    if (S.pending) { const h = S.pts[S.pending.point]?.history; if (h?.[h.length - 1]?.who === "me") h.pop(); S.draft = S.draft || S.pending.text; S.pending = null; }
+    KG.log.begin(S.session);
+    /* 再視聴の途中で閉じられた場合は、そこで終えたものとして元の問いに戻す */
+    if (usable && old.review) {
+      const r = old.review;
+      emit("review_end", { t: S.time, point: S.active, key: r.key, start: r.start, end: S.time, planned: r.end, from: r.from, back: r.back, full: false });
+      S.time = r.back;
+    }
+    $("sandbox").hidden = !KG.sandbox;
     header(); bindMenu();
     panel.init({ onSubmit: submit, onReview: startReview, onContinue: goOn, onDraft: save });
     video.init(hooks);
     panel.draft = S.draft || "";
-    if (!usable) emit("start");
     await loadVideo();
     show("learn");
     addEventListener("pagehide", save);
