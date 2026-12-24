@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>動作テスト</title>
+<style>body{font:15px/1.7 sans-serif;margin:24px;max-width:900px}.ng{color:#a4262c;font-weight:700}#toast,#copy-do{display:none}</style></head>
+<body><h1>動作テスト</h1><p id="sum">実行中…</p><ul id="out"></ul><div id="toast"></div><button id="copy-do"></button>
+<script src="../config.js"></script>
+<script src="../js/core/util.js"></script>
+<script src="../js/lesson/lesson-data.js"></script>
+<script src="../js/lesson/normalize.js"></script>
+<script src="../js/ai/mock.js"></script>
+<script src="../js/ai/api.js"></script>
+<script src="../js/ai/client.js"></script>
+<script src="../js/explain/dialogue.js"></script>
+<script>
+(async () => {
+  let ok = 0, ng = 0;
+  const t = (name, pass) => { pass ? ok++ : ng++; const li = document.createElement("li"); li.textContent = (pass ? "成功　" : "失敗　") + name; if (!pass) li.className = "ng"; document.getElementById("out").append(li); };
+  const throws = f => { try { f(); return false; } catch { return true; } };
+  const L = KG.normalizeLesson(KG.DEFAULT_LESSON);
+
+  /* 模擬AI：想定回答ごとの判定。教材や条件を変えたら、ここに例を足す */
+  for (const [i, answer, level, rule] of [
+    [0, "三角形の内角の和が180°だから", "partial", "求め方だけを説明している"],
+    [0, "正弦定理を使うため", "partial", "正弦定理には触れているが、組に触れていない"],
+    [0, "正弦定理を使うために、既知の辺cとその対角Cの組をそろえるため", "sufficient", "十分な説明"],
+    [0, "分からない", "unsure", "分からない"],
+    [0, "角Cが分からないと正弦定理が使えないから", "partial", "正弦定理には触れているが、組に触れていない"],
+    [1, "公式だから", "partial", "公式を使うことだけを述べている"],
+    [1, "辺cと角Cの組が分かっているから", "partial", "既知の組だけを説明している"],
+    [1, "辺cと角Cの組と、辺aの対角Aが分かっているから", "sufficient", "十分な説明"]
+  ]) { const r = KG.mockEvaluate({ point: L.points[i], answer }); t(`問い${i + 1}「${answer}」→ ${rule}`, r.level === level && r.rule === rule); }
+
+  /* 教材設定の検査 */
+  t("書き出して読み込んでも設定が変わらない", JSON.stringify(KG.normalizeLesson(JSON.parse(JSON.stringify(L)))) === JSON.stringify(L));
+  t("形式の違うJSONを受け付けない", throws(() => KG.normalizeLesson({ a: 1 })));
+  const src = v => KG.normalizeLesson({ ...KG.DEFAULT_LESSON, video: { src: v } }).video.src;
+  t("動画の場所は相対パスとhttpsだけ", src("video/a.mp4") === "video/a.mp4" && src("https://example.com/a.mp4") !== "" && src("javascript:alert(1)") === "" && src("http://example.com/a.mp4") === "" && src("//example.com/a.mp4") === "");
+  t("時間の読み書き", KG.parseTime("01:05") === 65 && KG.parseTime("1:75") === null && KG.timeText(65.5) === "01:05.5");
+
+  /* 対話の進め方（判定を差し替えて確認） */
+  KG.config.ai.provider = "test";
+  let reply = { level: "partial", reply: "もう少し", review: { label: "x", start: 1, end: 2 } };
+  KG.aiProviders.test = { speaker: "", notice: "", evaluate: async () => reply };
+  const p = { ...L.points[0], maxTurns: 2 }, rec = KG.dialogue.newRecord();
+  let r = await KG.dialogue.respond(L, p, rec, "a");
+  t("不足があれば先へ進めない", r.cleared === false && r.message.review.start === 1);
+  rec.answers.push("a"); r = await KG.dialogue.respond(L, p, rec, "b");
+  t("最大対話回数で模範解答を示して進める", r.cleared === "assisted" && r.message.text.includes(p.modelAnswer) && !r.message.review);
+  reply = { level: "sufficient", reply: "その通り" };
+  t("十分なら先へ進める", (await KG.dialogue.respond(L, p, KG.dialogue.newRecord(), "c")).cleared === "self");
+  reply = { reply: "levelがない" };
+  t("形式の違う応答はエラーになる", await KG.dialogue.respond(L, p, KG.dialogue.newRecord(), "d").then(() => false, () => true));
+
+  document.getElementById("sum").textContent = ng ? `${ng}件失敗（成功 ${ok}件）` : `すべて成功（${ok}件）`;
+})().catch(e => { document.getElementById("sum").textContent = "テストを実行できませんでした: " + e.message; });
+</script></body></html>

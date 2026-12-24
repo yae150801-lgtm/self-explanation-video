@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>正弦定理の動画教材</title>
+<meta name="claude:search" content="高校数学Ⅰ「図形と計量」の正弦定理を学ぶ、自己説明つきのインタラクティブ動画教材のプロトタイプ。動画が途中で止まり、学習者が理由を自分の言葉で入力すると、模擬AIが問い返しや再視聴を促す。教員用の教材設定、学習ログのCSV出力も備えた、白と深い青の左右2カラムの学習画面。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="names"><span id="h-subject">数学Ⅰ　図形と計量</span><h1 id="h-title">正弦定理の利用</h1></div>
+  <div class="progress">
+    <div class="plabel"><span>学習の進み具合</span><span id="p-text">0%</span></div>
+    <div class="bar" id="p-bar" role="progressbar" aria-label="学習の進み具合" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+  </div>
+  <div class="menuwrap">
+    <button id="menu-btn" class="ghost" aria-haspopup="true" aria-expanded="false" aria-controls="menu">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg><span>設定</span></button>
+    <div id="menu" hidden>
+      <button data-act="restart">最初から学習する</button>
+      <div id="staff"><hr>
+      <p>教員・研究者用</p>
+      <button data-act="teacher">教材設定</button>
+      <button data-act="logs">学習ログ</button>
+      <label class="check"><input type="checkbox" id="show-trace"><span>AIの判定根拠を表示</span></label></div>
+    </div>
+  </div>
+</header>
+
+<div id="fatal" role="alert" hidden><p>表示中に問題が発生しました。学習の記録はブラウザに残っています。</p><button class="line" id="fatal-reload">再読み込み</button><button class="line" id="fatal-reset">教材設定を初期状態に戻す</button></div>
+
+<main id="learn" class="learn">
+  <section class="left" aria-label="動画教材">
+    <div class="player" id="player">
+      <div class="screen">
+        <div id="host"></div>
+        <div id="review-tag" hidden><b>再視聴中</b><span id="review-name"></span><button id="review-end">問いに戻る</button></div>
+        <button id="big-play" aria-label="動画を再生する"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l12 7-12 7z"/></svg></button>
+      </div>
+      <div class="controls">
+        <div class="seek">
+          <input type="range" id="seek" min="0" max="110" step="0.1" value="0" aria-label="再生位置">
+          <div id="marks"></div>
+        </div>
+        <div class="row">
+          <button id="back" class="icon" aria-label="10秒戻る" title="10秒戻る"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5M4 4v4.5h4.5"/><text x="12.3" y="15.2">10</text></svg></button>
+          <button id="play" class="icon main" aria-label="再生"></button>
+          <button id="fwd" class="icon" aria-label="10秒進む" title="10秒進む"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5M20 4v4.5h-4.5"/><text x="11.7" y="15.2">10</text></svg></button>
+          <span class="time"><span id="t-now">00:00</span> / <span id="t-all">00:00</span></span>
+          <span class="key"><i></i>考える問題</span>
+          <span class="grow"></span>
+          <span class="vol" id="vol-wrap"><button id="mute" class="icon" aria-label="消音"></button><input type="range" id="vol" min="0" max="1" step="0.05" value="1" aria-label="音量"></span>
+          <select id="rate" aria-label="再生速度"><option value="0.75">0.75倍</option><option value="1" selected>1倍</option><option value="1.25">1.25倍</option><option value="1.5">1.5倍</option><option value="2">2倍</option></select>
+          <button id="full" class="icon" aria-label="全画面表示" title="全画面表示"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        </div>
+      </div>
+    </div>
+    <nav id="chapters" aria-label="チャプター"></nav>
+  </section>
+
+  <section class="right" aria-label="自己説明と対話">
+    <div class="phead"><h2 id="q-head">考える時間</h2><span id="ai-notice"></span></div>
+    <div id="question" hidden></div>
+    <div id="history" role="log" aria-live="polite" tabindex="0" aria-label="対話の履歴"></div>
+    <form id="composer">
+      <div id="symbols" hidden role="group" aria-label="数学記号"></div>
+      <textarea id="answer" rows="3" maxlength="600" aria-label="あなたの説明"></textarea>
+      <div class="send"><button type="button" id="sym-btn" class="line" aria-expanded="false" aria-controls="symbols">数学記号</button><span id="hint">Ctrl＋Enterでも送信</span><button id="send" class="solid">送信</button></div>
+    </form>
+  </section>
+</main>
+
+<main id="done" class="sheet" hidden></main>
+<main id="teacher" class="sheet" hidden></main>
+<main id="logs" class="sheet" hidden></main>
+
+<div id="toast" role="status"></div>
+<dialog id="ask"><form method="dialog"><p id="ask-msg"></p><div class="acts"><button class="line" value="">取り消す</button><button class="solid" id="ask-ok" value="ok">実行する</button></div></form></dialog>
+<dialog id="copy" class="wide"><form method="dialog"><p>この画面ではファイルを保存できません。内容をコピーし、<b id="copy-name"></b> という名前で保存してください。</p><textarea id="copy-text" rows="12" readonly aria-label="書き出す内容"></textarea><div class="acts"><button class="line" value="">閉じる</button><button class="solid" type="button" id="copy-do">コピーする</button></div></form></dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="config.js"></script>
+<!-- 共通 -->
+<script src="js/platform/claude.js"></script>
+<script src="js/core/util.js"></script>
+<!-- 教材の設定 -->
+<script src="js/lesson/lesson-data.js"></script>
+<script src="js/lesson/normalize.js"></script>
+<!-- 動画 -->
+<script src="js/video/demo-slides.js"></script>
+<script src="js/video/player.js"></script>
+<script src="js/video/video-view.js"></script>
+<!-- 生成AIとの連携 -->
+<script src="js/ai/mock.js"></script>
+<script src="js/ai/api.js"></script>
+<script src="js/ai/client.js"></script>
+<!-- 自己説明 -->
+<script src="js/explain/dialogue.js"></script>
+<script src="js/explain/explain-view.js"></script>
+<!-- 学習ログ -->
+<script src="js/log/logger.js"></script>
+<script src="js/log/log-view.js"></script>
+<!-- 教員用画面と全体の流れ -->
+<script src="js/lesson/teacher-view.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
