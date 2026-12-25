@@ -1,7 +1,7 @@
 /* =====================================================================
  * explain-view.js  右側の自己説明・対話エリア（表示と入力だけ）
  * init({ onSubmit(文), onReview(区間), onContinue(), onDraft() })
- * render({ points, records, activeId, busy, reviewing, complete })
+ * render({ points, records, activeId, busy, reviewing, complete, drill })
  * ===================================================================== */
 window.KG = window.KG || {};
 {
@@ -63,7 +63,7 @@ window.KG = window.KG || {};
         box.innerHTML = past + (r.history.length ? "" : `<p class="lead">正しく書こうとしなくてかまいません。今の考えを、自分の言葉で書いてみましょう。</p>`) +
           r.history.map((x, i) => bubble(x, i === r.history.length - 1, r, true)).join("") +
           (m.busy ? `<div class="msg ai"><span class="who">${esc(KG.ai.speaker)}</span><div class="txt wait">回答を読んでいます…</div></div>` : "");
-      } else box.innerHTML = `<p class="watch">${m.complete ? "学習は完了しています。動画は自由に見直せます。" : !m.points.length ? "動画を視聴しましょう。" : m.points.some(p => !m.records[p.id].cleared) ? "動画を視聴しましょう。途中で考える問題が表示されます。" : "動画の続きを視聴しましょう。"}</p>` + past;
+      } else box.innerHTML = `<p class="watch">${m.complete ? "学習は完了しています。動画は自由に見直せます。" : !m.points.length ? "動画を視聴しましょう。" : m.points.some(p => !m.records[p.id].cleared) ? "動画を視聴しましょう。途中で考える問題が表示されます。" : "動画の続きを視聴しましょう。"}</p>${m.complete ? `<div class="acts mid">${m.drill ? `<button class="solid" data-act="practice">確認問題に取り組む</button>` : ""}<button class="line" data-act="done">学習のまとめを見る</button></div>` : ""}` + past;
       box.scrollTop = a ? box.scrollHeight : 0;
       composer();
     },

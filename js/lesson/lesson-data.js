@@ -197,5 +197,24 @@ KG.DEFAULT_LESSON = {
       },
       review: { label: "正弦定理の式を立てる場面", reason: "立てた式に何が含まれているのかを見直すため", start: 50, end: 62 }
     }
+  ],
+
+  /* 動画のあとの確認問題。choice は correct（0から数える）、short は accept（「、」区切り）で判定する */
+  exercises: [
+    {
+      id: "Q1", type: "choice",
+      question: "$a=5$、$A=40^\\circ$、$B=65^\\circ$の三角形$ABC$で、辺$b$の長さを正弦定理で求めます。先に角$C$の大きさを求める必要はありますか。",
+      choices: ["ない。辺$a$とその対角$A$の組が、すでにそろっているから。", "ある。正弦定理を使うには、3つの角がすべて必要だから。", "ある。求める辺$b$の隣にある角が必要だから。"],
+      correct: 0, accept: "",
+      hint: "長さの分かっている辺はどれでしょうか。その向かいの角の大きさは分かっていますか。",
+      solution: "辺$a$と対角$A$の組が分かっているので、$\\dfrac{b}{\\sin65^\\circ}=\\dfrac{5}{\\sin40^\\circ}$と式を立てられます。動画の問題では、分かっている辺$c$の対角$C$が分からなかったため、先に$C$を求めました。"
+    },
+    {
+      id: "Q2", type: "short",
+      question: "三角形$ABC$で、$c=4$、$A=45^\\circ$、$B=105^\\circ$のとき、辺$a$の長さを求めましょう。",
+      choices: [], correct: 0, accept: "4√2",
+      hint: "長さの分かっている辺$c$の、向かいの角の大きさを先に求めてみましょう。",
+      solution: "$C=180^\\circ-(45^\\circ+105^\\circ)=30^\\circ$です。$\\dfrac{a}{\\sin45^\\circ}=\\dfrac{4}{\\sin30^\\circ}$より、$a=4\\times\\dfrac{\\sqrt2}{2}\\div\\dfrac{1}{2}=4\\sqrt2$です。"
+    }
   ]
 };

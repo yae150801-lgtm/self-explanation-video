@@ -23,7 +23,7 @@ window.KG = window.KG || {};
       extra: (Array.isArray(raw.extra) ? raw.extra : []).filter(once()).map(x => ({ id: x.id, subject: s(x.subject) || "その他", unit: s(x.unit) || "その他", title: s(x.title) || x.id })),
       items: raw.items.filter(once()).map(x => ({
         id: x.id, subject: s(x.subject) || "その他", unit: s(x.unit) || "その他", title: s(x.title) || x.id, description: s(x.description),
-        duration: n(x.duration), points: n(x.points), ...(okId(x.topic) ? { topic: x.topic } : {}), ...(x.listed === false ? { listed: false } : {}), ...(x.builtin === true ? { builtin: true } : {})
+        duration: n(x.duration), points: n(x.points), ...(n(x.exercises) ? { exercises: n(x.exercises) } : {}), ...(okId(x.topic) ? { topic: x.topic } : {}), ...(x.listed === false ? { listed: false } : {}), ...(x.builtin === true ? { builtin: true } : {})
       }))
     };
   };
@@ -62,7 +62,7 @@ window.KG = window.KG || {};
     return extra.find(x => x.id === id) || null;
   };
   const json = async url => { const r = await fetch(url, { cache: "no-cache" }); if (!r.ok) throw new Error(url + ": " + r.status); return r.json(); };
-  const demo = () => { const L = KG.normalizeLesson(KG.DEFAULT_LESSON); return { id: L.id, subject: L.subject, unit: L.unit, title: L.title, description: L.description, duration: L.video.demoDuration, points: L.points.length, topic: L.topic, builtin: true }; };
+  const demo = () => { const L = KG.normalizeLesson(KG.DEFAULT_LESSON); return { id: L.id, subject: L.subject, unit: L.unit, title: L.title, description: L.description, duration: L.video.demoDuration, points: L.points.length, exercises: L.exercises?.length || 0, topic: L.topic, builtin: true }; };
 
   KG.catalog = {
     title: "動画教材", items: [], extra: [], hidden: [], planned: true, failed: false,

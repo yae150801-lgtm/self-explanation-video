@@ -8,7 +8,7 @@
  *   canResume() → シーク後に再生を続けてよいか
  *   onState(再生中か) … 再生・停止が切り替わったとき
  *   onTick() onSeek(先, 元) onEnded() onReady() onSource() onReviewEnd()
- *   view() → { seen, limit, marks:[{t,label,done,current}], chapters, review, idle }
+ *   view() → { seen, limit, marks:[{t,label,done,current}], chapters, captions, review, idle }
  * ===================================================================== */
 window.KG = window.KG || {};
 {
@@ -72,6 +72,9 @@ window.KG = window.KG || {};
       $("big-play").hidden = !(V.paused && t < 0.05 && v.idle);
       put($("marks"), "html", v.marks.map(k => `<i class="${k.done ? "ok" : ""}${k.current ? " cur" : ""}" style="--at:${k.t / D}" title="${esc(k.label)}"></i>`).join("") +
         (v.review ? `<b style="--at:${v.review.start / D};--to:${v.review.end / D}"></b>` : ""));
+      const cues = v.captions || [], on = KG.store.get("captions", true), cue = on && cues.find(c => c.start <= t + EPS && t < c.end);
+      $("cc").hidden = !cues.length; put($("cc"), "aria-pressed", String(on));
+      $("caption").hidden = !cue; put($("caption"), "html", cue ? `<span>${esc(cue.text).replace(/\n/g, "<br>")}</span>` : "");
       const cur = v.chapters.filter(c => c.start <= t + EPS).pop();
       put($("chapters"), "html", v.chapters.map(c => {
         const lock = c.start > v.limit + EPS;
@@ -93,6 +96,7 @@ window.KG = window.KG || {};
       $("mute").onclick = () => { player.muted = !player.muted; V.paint(); };
       $("vol").oninput = e => { player.volume = +e.target.value; player.muted = false; V.paint(); };
       $("rate").onchange = e => { emit("rate", { t: V.time, from: player.rate, to: +e.target.value }); player.rate = +e.target.value; };
+      $("cc").onclick = () => { const next = !KG.store.get("captions", true); KG.store.set("captions", next); emit("captions", { t: V.time, on: next }); V.paint(); };
       $("full").onclick = () => {
         if (document.fullscreenElement) return V.exitFull();
         const no = () => toast("この環境では全画面表示を利用できません。"), r = $("player").requestFullscreen?.();

@@ -12,13 +12,18 @@
   let S = null, busy = false, run = 0, self = null;
 
   /* ---------- 状態 ---------- */
-  const fresh = () => ({ lesson: KG.lesson.id, rev: KG.hash(KG.lesson), session: KG.log.newSession(), active: null, review: null, pts: {}, frontier: 0, time: 0, draft: "", complete: false });
+  const fresh = () => ({ lesson: KG.lesson.id, rev: KG.progressHash(KG.lesson), session: KG.log.newSession(), active: null, review: null, pts: {}, frontier: 0, time: 0, draft: "", complete: false, practice: {}, notes: [], reflection: "" });
   const rec = id => (S.pts[id] ||= dialogue.newRecord());
   const key = () => "state." + KG.lesson.id;
   const save = () => { if (!S) return; if (video.info.kind) S.time = video.time; S.draft = panel.draft; store.set(key(), S); };
 
   /* 自己説明プロンプトがOFFの条件では、発問を出さずに動画だけを流す */
   const points = () => (KG.lesson.conditions.selfExplanation ? KG.lesson.points : []);
+
+  /* 確認問題の記録。問題が書き換えられていたら、その問題だけ最初から */
+  const exercises = () => KG.lesson.exercises || [];
+  const drill = x => { const h = KG.hash(x); if (S.practice[x.id]?.hash !== h) S.practice[x.id] = { hash: h, tries: [], end: "", askedAt: 0 }; return S.practice[x.id]; };
+  const toDrill = () => exercises().some(x => !drill(x).end);
 
   /* 動画がポイントより短い場合も、末尾で必ず発問する */
   const timeOf = p => Math.min(p.time, Math.max(0, video.duration - 0.2));
@@ -29,7 +34,7 @@
 
   const renderPanel = () => {
     points().forEach(p => rec(p.id));
-    panel.render({ points: points(), records: S.pts, activeId: S.active, busy, reviewing: !!S.review, complete: S.complete });
+    panel.render({ points: points(), records: S.pts, activeId: S.active, busy, reviewing: !!S.review, complete: S.complete, drill: S.complete && toDrill() });
   };
   const paint = () => {
     video.paint();
@@ -103,7 +108,7 @@
     },
     onReviewEnd: () => endReview(false),
     view: () => ({
-      seen: S.frontier, limit: limit(), review: S.review, idle: !S.active, chapters: KG.lesson.chapters,
+      seen: S.frontier, limit: limit(), review: S.review, idle: !S.active, chapters: KG.lesson.chapters, captions: KG.lesson.captions,
       marks: points().map((p, i) => {
         const done = !!rec(p.id).cleared, t = timeOf(p);
         return { t, done, current: p.id === S.active, label: `問い${i + 1}　${mmss(t)}　${done ? "回答済み" : "未回答"}` };
@@ -118,6 +123,7 @@
     if (!d.startedAt) { d.startedAt = Date.now(); emit("question", { t: timeOf(p), point: p.id, question: plain(p.question) }); }
     d.askedAt = Date.now();
     video.exitFull();
+    if (KG.notesView.isOpen) KG.notesView.toggle(false);
     save(); renderPanel(); panel.focusInput();
   }
   const say = (d, m) => { d.history.push(m); save(); renderPanel(); };
@@ -203,15 +209,39 @@
   function finish() {
     video.pause();
     if (!S.complete) { S.complete = true; emit("complete", { t: video.duration }); store.set("done", { ...store.get("done", {}), [KG.lesson.id]: true }); }
-    S.active = null; save(); paint(); show("done");
+    S.active = null; save(); paint(); show(toDrill() ? "practice" : "done");
   }
+
+  /* ---------- 確認問題 ---------- */
+  const practice = {
+    answer(x, text) {
+      const r = drill(x), ok = KG.judgeExercise(x, text), feedback = KG.lesson.options.exerciseFeedback !== false;
+      if (r.end) return;
+      r.tries.push({ answer: text, ok }); r.end = !feedback ? "saved" : ok ? "correct" : "";
+      emit("exercise_answer", { exercise: x.id, question: plain(x.question), answer: x.type === "choice" ? plain(x.choices[+text]) : text, correct: ok, turn: r.tries.length, sec: (Date.now() - r.askedAt) / 1000 });
+      r.askedAt = Date.now(); save(); KG.practiceView.update(x.id);
+    },
+    solution(x) { drill(x).end = "shown"; emit("exercise_solution", { exercise: x.id, question: plain(x.question) }); save(); KG.practiceView.update(x.id); }
+  };
+  const openPractice = () => {
+    for (const x of exercises()) drill(x).askedAt = Date.now();
+    KG.practiceView.open({ exercises: exercises(), records: S.practice, feedback: KG.lesson.options.exerciseFeedback !== false, title: KG.lesson.title }, practice);
+  };
+
+  /* ---------- 学習のまとめ ---------- */
+  const FEEL = KG.log.FEEL;
+  const reflect = v => { S.reflection = v; emit("reflection", { value: v }); save(); $("done").querySelectorAll("[data-feel]").forEach(b => b.setAttribute("aria-pressed", b.dataset.feel === v)); $("feel-print").textContent = FEEL[v]; };
   const renderDone = () => {
     const next = KG.catalog.next(KG.lesson.id);
     const showModel = KG.lesson.conditions.model;
-    $("done").innerHTML = `<div class="page"><h2>学習が完了しました</h2><p class="lead">「${esc(KG.lesson.title)}」の動画を最後まで視聴しました。${points().length ? showModel ? "自分の説明を、説明の例と比べて振り返りましょう。" : "自分の説明を振り返りましょう。" : ""}</p>
+    $("done").innerHTML = `<div class="page"><div class="paper"><span><b>${esc(KG.lesson.title)}</b>　学習のまとめ　${KG.stamp().slice(0, 10)}</span><span>　　年　　組　　番　名前　　　　　　　　　　</span></div><h2>学習が完了しました</h2><p class="lead">「${esc(KG.lesson.title)}」の動画を最後まで視聴しました。${points().length ? showModel ? "自分の説明を、説明の例と比べて振り返りましょう。" : "自分の説明を振り返りましょう。" : ""}</p>
       ${points().map((p, i) => { const d = rec(p.id); return `<section class="recap"><h3>問い${i + 1}　${rich(p.question)}</h3>
         <div class="${showModel ? "two" : ""}"><div><h4>あなたの説明</h4>${d.turns.length ? d.turns.map(a => `<p>${esc(a.answer)}</p>`).join("") : "<p>回答はありません。</p>"}</div>${showModel ? `<div><h4>説明の例</h4><p>${rich(p.modelAnswer)}</p></div>` : ""}</div></section>`; }).join("")}
-      <div class="acts start">${next ? `<a class="solid" href="#${esc(next.id)}">次の教材へ：${esc(next.title)}</a>` : ""}<a class="${next ? "line" : "solid"}" href="#">目次に戻る</a><button class="line" data-act="learn">動画を見直す</button><button class="line" data-act="restart">最初から学習する</button></div></div>`;
+      ${exercises().filter(x => drill(x).end).map(x => { const r = drill(x), i = exercises().indexOf(x); return `<section class="recap"><h3>確認問題${i + 1}　${rich(x.question)}</h3>
+        <div class="${r.end === "saved" ? "" : "two"}"><div><h4>あなたの答え</h4>${r.tries.map(t => `<p>${KG.practiceView.shown(x, t.answer)}${r.end !== "saved" && t.ok ? "（正解）" : ""}</p>`).join("") || "<p>回答はありません。</p>"}</div>${r.end === "saved" ? "" : `<div><h4>解き方</h4><p>${rich(x.solution)}</p></div>`}</div></section>`; }).join("")}
+      ${S.notes.length ? `<section class="recap"><h3>あなたのメモ</h3><ul class="memo">${S.notes.map(n => `<li><span>${mmss(n.t)}</span><p>${esc(n.text).replace(/\n/g, "<br>")}</p></li>`).join("")}</ul></section>` : ""}
+      ${KG.lesson.options.reflection === false ? "" : `<section class="recap"><h3>今日の内容を、自分の言葉で説明できそうですか</h3><div class="acts start feel" role="group" aria-label="振り返り">${Object.entries(FEEL).map(([k, l]) => `<button type="button" class="line" data-feel="${k}" aria-pressed="${S.reflection === k}">${l}</button>`).join("")}</div><p id="feel-print" class="paper">${esc(FEEL[S.reflection] || "")}</p><p class="note">「もう一度見直したい」を選ぶと、目次に印が付きます。</p></section>`}
+      <div class="acts start recap">${toDrill() ? `<button class="solid" data-act="practice">確認問題に取り組む</button>` : ""}${next ? `<a class="${toDrill() ? "line" : "solid"}" href="#${esc(next.id)}">次の教材へ：${esc(next.title)}</a>` : ""}<a class="${next || toDrill() ? "line" : "solid"}" href="#">目次に戻る</a><button class="line" data-print>印刷・PDFで保存</button><button class="line" data-act="learn">動画を見直す</button><button class="line" data-act="restart">最初から学習する</button></div></div>`;
   };
 
   /* ---------- 画面の切り替え ---------- */
@@ -219,12 +249,13 @@
   function show(v) {
     if (v === "learn" && !S) v = "toc";
     if (v !== "learn") { video.stop(); save(); }
-    for (const id of ["toc", "learn", "done", ...STAFF]) $(id).hidden = id !== v;
+    for (const id of ["toc", "learn", "practice", "done", ...STAFF]) $(id).hidden = id !== v;
     if (v === "toc") KG.catalogView.open(lost, place);
+    if (v === "practice") openPractice();
     if (v === "done") renderDone();
     if (v === "logs") KG.logView.open();
     if (v === "research") KG.researchView.open();
-    const inLesson = v === "learn" || v === "done";
+    const inLesson = ["learn", "practice", "done"].includes(v);
     document.body.classList.toggle("staff", STAFF.includes(v));
     $("progress").hidden = $("to-toc").hidden = $("restart").hidden = !inLesson;
     $("menuwrap").hidden = !inLesson && !staffMenu;
@@ -250,7 +281,7 @@
     const old = store.get(key()), blank = fresh();
     /* 教材が更新されていたら、最初から始める */
     const usable = old && old.pts && old.rev === blank.rev;
-    S = usable ? { ...blank, ...old, review: null } : blank;
+    S = usable ? { ...blank, ...old, review: null } : { ...blank, notes: Array.isArray(old?.notes) ? old.notes : [] }; // メモは、教材が更新されても残す
     if (S.active && !active()) S.active = null;
     /* 応答を待つ間に閉じられた回答は、入力欄に戻す */
     if (S.pending) { const h = S.pts[S.pending.point]?.history; if (h?.[h.length - 1]?.who === "me") h.pop(); S.draft = S.draft || S.pending.text; S.pending = null; }
@@ -262,6 +293,7 @@
       S.time = r.back;
     }
     panel.draft = S.draft || "";
+    $("note-btn").hidden = L.options.notes === false; KG.notesView.clear();
     if (L.video.src) video.useUrl(L.video.src); else video.useDemo(L.video.demoDeck);
     show("learn");
   };
@@ -276,7 +308,7 @@
   const reset = () => {
     run++; busy = false; self = null;
     video.pause();
-    S = fresh(); panel.draft = "";
+    S = { ...fresh(), notes: S.notes }; panel.draft = "";
     emit("session", { id: S.session });
     video.jump(0);
     store.set(key(), S);
@@ -304,10 +336,12 @@
     document.addEventListener("keydown", e => { if (e.key === "Escape") menu(false); });
     document.addEventListener("click", async e => {
       if (!e.target.closest(".menuwrap")) menu(false);
+      const feel = e.target.closest("[data-feel]"); if (feel) reflect(feel.dataset.feel);
+      if (e.target.closest("[data-print]")) { emit("print"); print(); }
       const act = e.target.closest("[data-act]")?.dataset.act;
       if (!act) return;
       menu(false);
-      if (act === "restart") { if (await KG.ask("最初から学習しますか。対話の内容は画面から消えます（学習ログには残ります）。", "最初から学習する")) KG.app.restart(); }
+      if (act === "restart") { if (await KG.ask("最初から学習しますか。対話と確認問題の内容は画面から消えます（メモと学習ログは残ります）。", "最初から学習する")) KG.app.restart(); }
       else show(act);
     });
   };
@@ -325,6 +359,11 @@
     $("sandbox").hidden = !KG.sandbox;
     bindMenu();
     panel.init({ onSubmit: submit, onReview: startReview, onContinue: goOn, onDraft: save });
+    KG.notesView.init({
+      time: () => video.time, pause: () => video.stop(), seek: t => { video.seekTo(t); if (innerWidth < 900) video.show(); }, list: () => S?.notes || [],
+      add(text, t) { const n = { id: Math.max(0, ...S.notes.map(x => x.id)) + 1, t: Math.round(t * 10) / 10, text }; S.notes.push(n); S.notes.sort((a, b) => a.t - b.t || a.id - b.id); emit("note_add", { t: n.t, note: n.id, text }); save(); },
+      remove(id) { const n = S.notes.find(x => x.id === id); S.notes = S.notes.filter(x => x !== n); emit("note_delete", { t: n.t, note: id, text: n.text }); save(); }
+    });
     video.init(hooks);
     await KG.catalog.load();
     route();

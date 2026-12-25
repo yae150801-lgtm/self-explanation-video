@@ -10,9 +10,12 @@ window.KG = window.KG || {};
   const bool = (v, d) => (typeof v === "boolean" ? v : d);
   const list = v => (Array.isArray(v) ? v.filter(x => x && typeof x === "object") : []);
   const rv = r => ({ label: s(r?.label), reason: s(r?.reason), start: n(r?.start), end: n(r?.end) });
+  const some = (k, v) => (v.length ? { [k]: v } : {});
   const idOf = v => s(v).replace(/[^\w-]/g, "");
   /* 相対パスと https:// だけを許可する */
   const safeSrc = v => (/^https:\/\//i.test(v) || !/^([a-z][\w+.-]*:|\/\/)/i.test(v) ? v : "");
+  /* 初期値がONの機能。OFFのときだけ書き込む（以前の教材の識別値を変えないため） */
+  const off = (o, ...keys) => Object.fromEntries(keys.filter(k => o?.[k] === false).map(k => [k, false]));
   /* 重複や空のIDに、E1、E2…の形で番号を振る */
   const ids = pre => { const used = new Set(); return v => { let id = idOf(v), i = 1; while (!id || used.has(id)) id = pre + i++; used.add(id); return id; }; };
 
@@ -72,7 +75,7 @@ window.KG = window.KG || {};
         demoDeck: raw.video?.demoDeck === "sine-law" ? "sine-law" : "generic",
         demoDuration: Math.max(10, n(raw.video?.demoDuration, 110)), duration: n(raw.video?.duration)
       },
-      options: { allowForwardSeek: raw.options?.allowForwardSeek !== false },
+      options: { allowForwardSeek: raw.options?.allowForwardSeek !== false, ...off(raw.options, "notes", "reflection", "exerciseFeedback") },
       conditions: {
         label: s(c.label), selfExplanation: bool(c.selfExplanation, C.selfExplanation), evaluation: bool(c.evaluation, C.evaluation),
         adaptive: bool(c.adaptive, C.adaptive), hints: bool(c.hints, C.hints), review: bool(c.review, C.review), model: bool(c.model, C.model)
@@ -108,7 +111,17 @@ window.KG = window.KG || {};
           replies: { success: s(p.replies?.success), unsure: s(p.replies?.unsure), noElement: s(p.replies?.noElement) },
           review: rv(p.review)
         };
-      }).sort((a, b) => a.time - b.time)
+      }).sort((a, b) => a.time - b.time),
+      ...some("exercises", list(raw.exercises).map((qid => x => {
+        const choices = (Array.isArray(x.choices) ? x.choices : []).map(c => s(c)).filter(c => c.trim());
+        return { id: qid(x.id), type: x.type === "choice" ? "choice" : "short", question: s(x.question), choices, correct: int(x.correct, 0, Math.max(0, choices.length - 1), 0), accept: s(x.accept), hint: s(x.hint), solution: s(x.solution) };
+      })(ids("Q")))),
+      ...some("captions", list(raw.captions).map(x => ({ start: n(x.start), end: n(x.end), text: s(x.text) })).sort((a, b) => a.start - b.start))
     };
+  };
+  /* 学習の途中の状態と結び付く部分の識別値。確認問題や字幕を足しても、途中の学習は続けられる */
+  KG.progressHash = L => {
+    const { exercises, captions, ...rest } = L;
+    return KG.hash({ ...rest, options: { allowForwardSeek: L.options.allowForwardSeek } });
   };
 }

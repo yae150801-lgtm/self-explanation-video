@@ -13,7 +13,8 @@
       "description": "2つの角と1つの辺が分かっている三角形で、残りの辺の長さを求めます。",
       "duration": 110,
       "points": 2,
-      "topic": "M1-2-04"
+      "topic": "M1-2-04",
+      "exercises": 2
     }
   ]
 }

@@ -5,6 +5,7 @@ window.KG = window.KG || {};
   const btn = (label, op, cls = "line", off = false) => `<button type="button" class="${cls}" data-op="${op}" ${off ? "disabled" : ""}>${label}</button>`;
   const detail = r => ({
     answer: () => `${r.turn}回目（${r.sec}秒）${r.cumulative ? `　累積 ${log.total(r.cumulative)}点` : ""}\n回答：${r.answer}\n応答：${r.reply}`,
+    exercise_answer: () => `${r.turn}回目　${r.correct ? "正" : "誤"}（${r.sec}秒）\n${r.answer}`, note_add: () => r.text, note_delete: () => r.text, reflection: () => log.FEEL[r.value], captions: () => (r.on ? "表示" : "非表示"),
     question: () => r.question, seek: () => `${mmss(r.from)} → ${mmss(r.to)}`, rate: () => `${r.from}倍 → ${r.to}倍`,
     review_start: () => `${mmss(r.start)}～${mmss(r.planned)}`, review_end: () => `${mmss(r.start)}～${mmss(r.end)}${r.full ? "" : "（途中終了）"}`, self_review_end: () => `${mmss(r.start)}～${mmss(r.end)}`
   }[r.type] || (() => ""))();
@@ -13,7 +14,7 @@ window.KG = window.KG || {};
     const S = log.sessions(), rows = S.flatMap(s => s.rows.map(r => ({ ...r, learner: s.meta.learner }))), none = !rows.length, old = log.legacy();
     $("logs").innerHTML = `<div class="stick"><div><h2>学習ログ</h2><span>研究者用　${S.length}セッション、回答 ${rows.filter(r => r.type === "answer").length}件</span></div><div class="acts"><button type="button" class="line" data-act="research">評価結果の確認</button>${btn("戻る", "back")}</div></div>
     <div class="page"><p class="lead">この端末のブラウザだけに保存され、外部には送信されません。端末を回収する前に書き出してください。</p>
-      <section><h3>書き出し</h3><div class="acts start">${btn("学習者ごとの集計（CSV）", "summary", "line", none)}${btn("回答ごとの詳細（CSV）", "answers", "line", none)}${btn("動画操作（CSV）", "video", "line", none)}${btn("すべてのデータ（JSON）", "json", "solid", none)}</div>
+      <section><h3>書き出し</h3><div class="acts start">${btn("学習者ごとの集計（CSV）", "summary", "line", none)}${btn("回答ごとの詳細（CSV）", "answers", "line", none)}${btn("動画操作（CSV）", "video", "line", none)}${btn("確認問題・メモ・振り返り（CSV）", "practice", "line", none)}${btn("すべてのデータ（JSON）", "json", "solid", none)}</div>
         <p class="note">再分析には、回答文と使った教材設定をそのまま含むJSONも保存してください。</p>
         ${old ? `<div class="acts start">${btn("Ver.1の記録（JSON）", "legacy")}</div><p class="note">Ver.1の記録が${old.length}件残っています。このサイトでは変更も削除もしません。</p>` : ""}
         ${KG.store.get("lesson") ? `<div class="acts start">${btn("Ver.2で編集した教材設定（JSON）", "lesson2")}</div><p class="note">この端末で編集した教材設定が残っています。Ver.3の学習画面では使いません。作成画面で読み込めます。</p>` : ""}</section>
@@ -28,6 +29,7 @@ window.KG = window.KG || {};
     summary: () => KG.saveFile(name("summary", "csv"), log.summaryCsv()),
     answers: () => KG.saveFile(name("answers", "csv"), log.answersCsv()),
     video: () => KG.saveFile(name("video-events", "csv"), log.videoCsv()),
+    practice: () => KG.saveFile(name("practice-notes", "csv"), log.practiceCsv()),
     json: () => KG.saveFile(name("learning-log", "json"), log.json()),
     legacy: () => KG.saveFile(name("learning-log-v1", "json"), JSON.stringify(log.legacy(), null, 2)),
     lesson2: () => KG.saveFile("lesson-v2.json", JSON.stringify(KG.store.get("lesson"), null, 2)),
