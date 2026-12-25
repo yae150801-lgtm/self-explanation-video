@@ -1,6 +1,6 @@
 # 自己説明つき動画教材（Ver.3.2）
 
-動画を重要な操作の直後に止め、「何のための操作か」を学習者に説明してもらう、数学の動画教材です。目次は高等学校学習指導要領（平成30年告示）の数学6科目に沿い、科目、単元、内容ごとに教材を選べます。回答に足りない要素に応じて、問い返し、ヒント、関連する場面の再視聴を出し分けます。動画のあとには確認問題があり、自分の説明、メモと合わせて「学習のまとめ」として印刷できます。
+動画を重要な操作の直後に止め、「何のための操作か」を学習者に説明してもらう、数学の動画教材です。目次は高等学校学習指導要領（平成30年告示）の数学6科目に沿い、科目、単元、内容ごとに教材を選べます。回答に足りない要素に応じて、問い返し、ヒント、関連する場面の再視聴を出し分けます。
 HTML、CSS、JavaScriptだけの静的サイトで、ビルドやインストールは不要です。
 
 **評価と応答は、キーワードと文の形による模擬AIです。生成AIにはつながっていません。**
@@ -41,8 +41,6 @@ python3 -m http.server 8000
 | 動画再生 | `js/video/` | `player.js` 再生 / `video-view.js` 操作部 / `demo-slides.js` デモ映像 |
 | 評価と支援 | `js/ai/` | `text.js` 表記揺れと否定 / `mock.js` 評価 / `cumulative.js` 累積 / `support.js` 支援の選択 / `respond.js` 応答文 / `client.js` 入口と検査 / `api.js` サーバー接続 |
 | 自己説明 | `js/explain/` | `dialogue.js` 1回の回答の処理 / `explain-view.js` 表示と入力 |
-| 確認問題 | `js/practice/` | `judge.js` 正誤の判定 / `practice-view.js` 画面 |
-| メモ | `js/notes/notes-view.js` | 場面つきのメモの表示と入力 |
 | 学習ログ | `js/log/` | `logger.js` 記録と書き出し / `log-view.js` ログ画面 / `research-view.js` 評価結果の確認 |
 | 学習の流れ | `js/app.js` | 上の機能をつなぐ |
 | 共通処理、見た目 | `js/core/util.js`、`css/app.css` | |
@@ -56,27 +54,12 @@ python3 -m http.server 8000
 手作業で追加する場合は、`lessons/教材ID/lesson.json` と動画を置き、`lessons/catalog.json` の `items` に1件加えます。`topic` には `js/lesson/curriculum.js` の内容の番号を書きます。同じ内容に複数の教材があるときは、`items` の並び順で表示します。
 
 ```json
-{ "id": "教材ID", "subject": "数学Ⅰ", "unit": "二次関数", "topic": "M1-3-02", "title": "平方完成の利用", "description": "", "duration": 300, "points": 2, "exercises": 1 }
+{ "id": "教材ID", "subject": "数学Ⅰ", "unit": "二次関数", "topic": "M1-3-02", "title": "平方完成の利用", "description": "", "duration": 300, "points": 2 }
 ```
 
 `"listed": false` を加えた教材は目次に出ず、アドレスを知っている人だけが開けます。目立たなくするだけで、アクセス制限ではありません。
 
-### 確認問題、字幕、切り替えられる機能
-
-`lesson.json` に次の項目を加えます。どれも省略できます。
-
-```json
-"exercises": [
-  { "id": "Q1", "type": "choice", "question": "問題文", "choices": ["1つ目", "2つ目"], "correct": 0, "hint": "", "solution": "解き方" },
-  { "id": "Q2", "type": "short", "question": "問題文", "accept": "4√2、5.66", "hint": "", "solution": "解き方" }
-],
-"captions": [{ "start": 1.5, "end": 4, "text": "字幕の文" }],
-"options": { "allowForwardSeek": true, "notes": false, "reflection": false, "exerciseFeedback": false }
-```
-
-- `correct` は0から数えます。`accept` は「、」か改行で区切り、どれかと一致すれば正解です。全角と半角、`√` と「ルート」、`a=4` と `4` の違いは区別しません。式の変形までは判断しないため、`√32` のような書き方も認めるなら書き加えてください。
-- `options` の3つは、`false` にするとOFFになります。順に、メモ、振り返り、確認問題の正誤と解き方の表示です。
-- 確認問題と字幕を足しても、途中まで学習していた人はそのまま続けられます。
+字幕を付けるときは、`lesson.json` に `"captions": [{ "start": 1.5, "end": 4, "text": "字幕の文" }]` を加えます。字幕を足しても、途中まで学習していた人はそのまま続けられます。
 
 ## 目次の区切り方
 

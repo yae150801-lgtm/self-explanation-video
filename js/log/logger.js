@@ -19,12 +19,9 @@ window.KG = window.KG || {};
   const LABEL = {
     start: "学習開始", resume: "再開", question: "発問表示", answer: "回答", ai_error: "応答エラー", model_shown: "模範解答の提示", continue: "続きを視聴", complete: "学習完了",
     play: "再生", pause: "一時停止", auto_stop: "自動停止", seek: "シーク", rate: "再生速度変更", captions: "字幕の切り替え",
-    review_start: "再視聴開始（推薦）", review_end: "再視聴終了（推薦）", self_review_start: "再視聴開始（自発）", self_review_end: "再視聴終了（自発）",
-    exercise_answer: "確認問題の回答", exercise_solution: "解き方の表示", note_add: "メモの追加", note_delete: "メモの削除", reflection: "振り返り", print: "まとめの印刷"
+    review_start: "再視聴開始（推薦）", review_end: "再視聴終了（推薦）", self_review_start: "再視聴開始（自発）", self_review_end: "再視聴終了（自発）"
   };
   const VIDEO = ["play", "pause", "auto_stop", "seek", "rate", "captions", "review_start", "review_end", "self_review_start", "self_review_end", "continue", "complete"];
-  const AFTER = ["exercise_answer", "exercise_solution", "note_add", "note_delete", "reflection", "print"];
-  const FEEL = { can: "説明できそう", unsure: "少し不安がある", again: "もう一度見直したい" };
   const ACC = { correct: "正しい", error: "誤りあり", undecidable: "判定不能" }, REL = { related: "関連あり", unrelated: "関連なし", undecidable: "判定不能" };
   const END = { self_first: "初回の説明で到達", self_supported: "支援を受けて自分で到達", model_shown: "模範解答を確認して進行", max_turns: "最大回数に到達（模範解答なし）", no_evaluation: "自動評価なし" };
   const KIND = { complete: "終了", ask: "問い返し", hint: "ヒント", review: "再視聴の推薦", model: "模範解答の提示", generic: "内容によらない問い返し", proceed: "先へ進む" };
@@ -113,11 +110,6 @@ window.KG = window.KG || {};
     ["再視聴の種別", d => (/^self_/.test(d.r.type) ? "自発" : /^review_/.test(d.r.type) ? "推薦" : "")], ["再視聴開始位置（秒）", d => d.r.start], ["再視聴終了位置（秒）", d => d.r.end],
     ["推薦区間の終了（秒）", d => d.r.planned], ["推薦区間を最後まで見たか", d => (d.r.full === undefined ? "" : d.r.full ? "はい" : "いいえ")], ["再視聴の対象", d => d.r.key], ["発問ID", d => d.r.point], ["字幕", d => (d.r.type === "captions" ? (d.r.on ? "表示" : "非表示") : "")]
   ], all().flatMap(s => s.rows.filter(r => VIDEO.includes(r.type)).map(r => ({ meta: s.meta, r }))));
-  const practiceCsv = () => table([
-    ...base, ["日時", d => d.r.at], ["種類", d => LABEL[d.r.type]], ["問題ID", d => d.r.exercise], ["問題", d => d.r.question], ["回答回数", d => d.r.turn],
-    ["内容", d => (d.r.type === "reflection" ? FEEL[d.r.value] : d.r.answer ?? d.r.text)], ["正誤", d => (d.r.correct === undefined ? "" : d.r.correct ? "正" : "誤")], ["回答時間（秒）", d => d.r.sec],
-    ["動画位置（秒）", d => d.r.t], ["メモの番号", d => d.r.note]
-  ], all().flatMap(s => s.rows.filter(r => AFTER.includes(r.type)).map(r => ({ meta: s.meta, r }))));
   const summaryCsv = () => {
     const data = all().map(s => ({ meta: s.meta, rows: s.rows })), n = (d, t) => d.rows.filter(r => r.type === t).length;
     const points = [...new Set(data.flatMap(d => d.rows.filter(r => r.point).map(r => r.point)))];
@@ -132,18 +124,12 @@ window.KG = window.KG || {};
         return [[pre + "回答回数", d => a(d).length], ...scores(pre + "初回_", d => a(d)[0]?.single), ...scores(pre + "最終累積_", d => z(d)?.cumulative),
           [pre + "推薦による再視聴回数", d => d.rows.filter(r => r.type === "review_start" && r.point === p).length], [pre + "自発的な再視聴回数", d => d.rows.filter(r => r.type === "self_review_start" && r.point === p).length],
           [pre + "終了理由", d => (z(d)?.support.end ? END[z(d).support.end] : a(d).length ? "途中" : "")]];
-      }),
-      ...[...new Set(data.flatMap(d => d.rows.filter(r => r.exercise).map(r => r.exercise)))].flatMap(q => {
-        const a = d => d.rows.filter(r => r.type === "exercise_answer" && r.exercise === q), pre = "確認問題" + q + "_";
-        return [[pre + "回答回数", d => a(d).length], [pre + "初回の正誤", d => (a(d)[0] ? (a(d)[0].correct ? "正" : "誤") : "")], [pre + "正解に到達", d => (a(d).length ? (a(d).some(r => r.correct) ? "はい" : "いいえ") : "")],
-          [pre + "解き方を見た", d => (d.rows.some(r => r.type === "exercise_solution" && r.exercise === q) ? "はい" : "")]];
-      }),
-      ["メモの追加回数", d => n(d, "note_add")], ["最後の振り返り", d => FEEL[d.rows.filter(r => r.type === "reflection").pop()?.value]]
+      })
     ], data);
   };
 
   KG.log = {
-    LABEL, ACC, REL, END, KIND, labelOf, metOf, missOf, errOf, total, FEEL, summaryCsv, answersCsv, videoCsv, practiceCsv,
+    LABEL, ACC, REL, END, KIND, labelOf, metOf, missOf, errOf, total, summaryCsv, answersCsv, videoCsv,
     get learner() { return learner; }, get current() { return cur; },
     newSession: () => "S-" + KG.stamp().replace(/\D/g, "") + "-" + rand(4),
     setLearner(v) { learner = v || "L-" + rand(6); store.set("learner", learner); return learner; },

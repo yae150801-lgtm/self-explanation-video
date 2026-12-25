@@ -162,16 +162,11 @@
   t("準備中の内容を、まとめて隠せる", all(KG.outline({ ...cat, planned: false })).every(x => x.items.length));
   t("内容の番号から名前を引ける", KG.topicOf("M1-2-04").title === "正弦定理" && KG.topicOf("M1-2-04").unit === "図形と計量" && KG.topicOf("own-2", cat.extra).subject === "探究" && KG.topicOf("x") === null);
   t("内容の番号がない以前の教材は、設定の識別値が変わらない", !("topic" in KG.normalizeLesson({ ...clone(KG.DEFAULT_LESSON), topic: undefined })) && !("listed" in KG.normalizeLesson(clone(KG.DEFAULT_LESSON))));
-  /* 確認問題、字幕、切り替えられる機能 */
-  const plainL = clone(KG.DEFAULT_LESSON); delete plainL.exercises; const P0 = KG.normalizeLesson(plainL), P1 = KG.normalizeLesson({ ...clone(plainL), exercises: KG.DEFAULT_LESSON.exercises, captions: [{ start: 1, end: 2, text: "字幕" }], options: { allowForwardSeek: true, notes: false } });
-  t("使わない教材には新しい項目を書き込まず、識別値が変わらない", !("exercises" in P0) && !("captions" in P0) && JSON.stringify(P0.options) === '{"allowForwardSeek":true}');
-  t("確認問題や字幕を足しても、途中の学習を続けられる", KG.progressHash(P0) === KG.hash(P0) && KG.progressHash(P1) === KG.progressHash(P0) && KG.hash(P1) !== KG.hash(P0));
+  /* 字幕 */
+  const P0 = KG.normalizeLesson(clone(KG.DEFAULT_LESSON)), P1 = KG.normalizeLesson({ ...clone(KG.DEFAULT_LESSON), captions: [{ start: 5, end: 6, text: "2" }, { start: 1, end: 2, text: "1" }] });
+  t("字幕がない教材には何も書き込まず、識別値が変わらない", !("captions" in P0) && KG.progressHash(P0) === KG.hash(P0));
+  t("字幕を足しても途中の学習を続けられ、設定の違いは記録できる", KG.progressHash(P1) === KG.progressHash(P0) && KG.hash(P1) !== KG.hash(P0) && P1.captions[0].text === "1");
   t("問いを変えると、途中の学習は最初からになる", KG.progressHash({ ...P0, points: P0.points.slice(1) }) !== KG.progressHash(P0));
-  const Q = P1.exercises, J = (x, a) => KG.judgeExercise(x, a);
-  t("選択問題を判定できる", J(Q[0], "0") && !J(Q[0], "1") && !J(Q[0], ""));
-  t("書き方が違っても、同じ答えなら正解にする", ["4√2", "４√２", " 4 √ 2 ", "4ルート2", "4×√2", "a=4√2", "a＝4√(2)", "4\\sqrt{2}", "4・√2"].every(a => J(Q[1], a)), ["4√2", "４√２", " 4 √ 2 ", "4ルート2", "4×√2", "a=4√2", "a＝4√(2)", "4\\sqrt{2}", "4・√2"].filter(a => !J(Q[1], a)));
-  t("違う答えは正解にしない", ["", "a=", "4", "√2", "2√4", "42", "-4√2", "4√2+1", "4√20"].every(a => !J(Q[1], a)));
-  t("複数の正解や、負の数、角度も判定できる", J({ type: "short", accept: "-1/2、-0.5" }, "－０．５") && J({ type: "short", accept: "30°" }, "30度") && !J({ type: "short", accept: "-1/2" }, "1/2") && J({ type: "short", accept: "x=1,y=2" }, "x=1, y=2"));
   /* 別の単元 */
   const other = KG.normalizeLesson({ schema: 2, id: "quad", title: "2次関数", chapters: [], points: [{ time: 5, question: "なぜ平方完成をしたのでしょうか。", expectations: [{ label: "頂点が分かる形にする", keywords: "頂点" }, { label: "最小値を求める", keywords: "最小値、最大値" }], relations: [{ from: "E1", to: "E2" }] }] });
   t("別の単元の教材でも評価できる", (await talk(["頂点が分かると最小値が求められるから"], 0, other)).cleared === "self_first" && (await talk(["頂点"], 0, other)).turns[0].support.key === "E2");

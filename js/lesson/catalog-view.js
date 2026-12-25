@@ -5,11 +5,11 @@ window.KG = window.KG || {};
   const length = t => { const m = Math.floor(t / 60), s = Math.round(t % 60); return (m ? m + "分" : "") + (s || !m ? s + "秒" : ""); };
   const status = x => {
     const st = store.get("state." + x.id);
-    if (store.get("done", {})[x.id]) return st?.reflection === "again" ? ["now", "見直したい"] : ["done", "完了"];
+    if (store.get("done", {})[x.id]) return ["done", "完了"];
     return st?.frontier > 1 ? ["now", "途中" + (x.duration ? `（${Math.min(99, Math.round(100 * st.frontier / x.duration))}%）` : "")] : ["", "未視聴"];
   };
   const card = x => {
-    const [c, label] = status(x), meta = [x.duration && length(x.duration), x.points && `考える問題 ${x.points}問`, x.exercises && `確認問題 ${x.exercises}問`].filter(Boolean).join("　");
+    const [c, label] = status(x), meta = [x.duration && length(x.duration), x.points && `考える問題 ${x.points}問`].filter(Boolean).join("　");
     return `<a href="#${esc(x.id)}"><span class="ti"><b>${esc(x.title)}</b>${x.description ? `<span>${esc(x.description)}</span>` : ""}<small>${meta}</small></span><span class="st ${c}">${label}</span></a>`;
   };
   const section = (u, name, id) => `<section class="unit" ${id ? `id="u-${esc(u.id)}"` : ""}><h3>${esc(name)}</h3><ul>${u.topics.map(t => `<li ${id ? `id="t-${esc(t.id)}"` : ""} class="${t.items.length ? "" : "plan"}">${t.title ? `<h4>${esc(t.title)}</h4>` : ""}${t.items.length ? `<div>${t.items.map(card).join("")}</div>` : "<span>準備中</span>"}</li>`).join("")}</ul></section>`;

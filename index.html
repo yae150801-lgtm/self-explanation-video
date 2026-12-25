@@ -68,13 +68,9 @@
   </section>
 
   <section class="right" aria-label="自己説明と対話">
-    <div class="phead"><h2 id="q-head">考える時間</h2><span id="ai-notice"></span><button type="button" id="note-btn" class="line" aria-expanded="false" aria-controls="notes">メモ</button></div>
+    <div class="phead"><h2 id="q-head">考える時間</h2><span id="ai-notice"></span></div>
     <div id="question" hidden></div>
     <div id="history" role="log" aria-live="polite" tabindex="0" aria-label="対話の履歴"></div>
-    <div id="notes" hidden>
-      <form id="note-form"><label class="f" for="note-text"><span id="note-at"></span><textarea id="note-text" rows="3" maxlength="1000" placeholder="気づいたこと、疑問、覚えておきたいこと"></textarea></label><button class="solid">メモを残す</button></form>
-      <ul id="note-list"></ul>
-    </div>
     <form id="composer">
       <div id="symbols" hidden role="group" aria-label="数学記号"></div>
       <textarea id="answer" rows="3" maxlength="3000" aria-label="あなたの説明"></textarea>
@@ -83,7 +79,6 @@
   </section>
 </main>
 
-<main id="practice" class="sheet" hidden></main>
 <main id="done" class="sheet" hidden></main>
 <main id="logs" class="sheet" hidden></main>
 <main id="research" class="sheet" hidden></main>
@@ -118,10 +113,6 @@
 <!-- 自己説明 -->
 <script src="js/explain/dialogue.js"></script>
 <script src="js/explain/explain-view.js"></script>
-<!-- 確認問題とメモ -->
-<script src="js/practice/judge.js"></script>
-<script src="js/practice/practice-view.js"></script>
-<script src="js/notes/notes-view.js"></script>
 <!-- 学習ログ -->
 <script src="js/log/logger.js"></script>
 <script src="js/log/log-view.js"></script>
