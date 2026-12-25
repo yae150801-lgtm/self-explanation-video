@@ -66,6 +66,7 @@ window.KG = window.KG || {};
     return {
       schema: 2,
       id: idOf(raw.id) || "lesson", version: s(raw.version, "1.0"), subject, unit: rest.join("　"), title: s(raw.title, "無題の教材"), description: s(raw.description),
+      ...(idOf(raw.topic) ? { topic: raw.topic } : {}), ...(raw.listed === false ? { listed: false } : {}), // 目次での場所と、目次に載せるか（catalog.js）
       video: {
         src: safeSrc(s(raw.video?.src).trim()), fileName: s(raw.video?.fileName),
         demoDeck: raw.video?.demoDeck === "sine-law" ? "sine-law" : "generic",

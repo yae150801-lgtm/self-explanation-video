@@ -23,9 +23,13 @@
   const parse = csv => { const rows = [[""]]; let quote = false; const s = csv.slice(1); for (let i = 0; i < s.length; i++) { const c = s[i], r = rows[rows.length - 1]; if (quote) { if (c === '"' && s[i + 1] === '"') { r[r.length - 1] += c; i++; } else if (c === '"') quote = false; else r[r.length - 1] += c; } else if (c === '"') quote = true; else if (c === ",") r.push(""); else if (c === "\r") { i++; rows.push([""]); } else r[r.length - 1] += c; } rows.pop(); return rows; };
 
   await open(true, "");
-  t("最初に目次が出て、科目・単元・教材名が並ぶ", !$("toc").hidden && $("learn").hidden && ["数学Ⅰ", "図形と計量", "正弦定理の利用", "未視聴"].every(x => $("toc").textContent.includes(x)));
+  t("最初に目次が出て、科目・単元・教材名が並ぶ", !$("toc").hidden && $("learn").hidden && ["数学Ⅰ", "数学C", "図形と計量", "正弦定理の利用", "未視聴"].every(x => $("toc").textContent.includes(x)));
+  const at = async h => { W.location.hash = h; await wait(150); };
+  await at("MC"); t("科目を切り替えられる", $("toc").textContent.includes("平面上の曲線と複素数平面") && $("toc").textContent.includes("準備中") && !$("toc").textContent.includes("二次関数の"));
+  await at("M1-2"); t("単元のアドレスで、その場所が開く", !$("toc").textContent.includes("見つかりません") && q("#u-M1-2").getBoundingClientRect().top < 300, q("#u-M1-2").getBoundingClientRect().top);
+  $("toc-only").click(); t("動画がある内容だけに絞れる", !q("#toc .plan") && q("#toc a[href='#sine-law-01']")); $("toc-only").click();
   t("学習者の画面に、教材設定やログの入口がない", $("menuwrap").hidden && !/教材設定|教材スタジオ/.test(W.document.documentElement.innerHTML));
-  q("#toc a").click(); await until(() => !$("learn").hidden);
+  q("#toc li a").click(); await until(() => !$("learn").hidden);
   t("目次から教材を開ける", $("h-title").textContent === "正弦定理の利用" && $("h-subject").textContent.includes("図形と計量"));
   await open(true);
   t("最初は問いが出ていない", $("question").hidden && $("answer").disabled);
@@ -91,11 +95,11 @@
   $("to-toc")?.click(); W.location.hash = ""; await until(() => !$("toc").hidden);
   t("目次に、完了と表示される", $("toc").textContent.includes("完了"));
   /* 2つ目の教材。通信を差し替えて、配布された教材として読み込ませる */
-  const L2 = JSON.parse(JSON.stringify(K.DEFAULT_LESSON)); Object.assign(L2, { id: "second", unit: "2次関数", title: "2つ目の教材", subject: "数学Ⅰ" });
+  const L2 = JSON.parse(JSON.stringify(K.DEFAULT_LESSON)); Object.assign(L2, { id: "second", unit: "二次関数", topic: "M1-3-02", title: "2つ目の教材", subject: "数学Ⅰ" });
   L2.points[0].time = 30; L2.points[0].expectations[1].ask = "変更した問い返し"; L2.support.maxTurns = 2; L2.conditions.model = false; L2.conditions.label = "テスト条件";
   L2.points.forEach(p => [p.review, ...[...p.expectations, ...p.misconceptions, ...p.relations].map(x => x.review)].forEach(r => { r.start = 10; r.end = 20; }));
   const get = W.fetch.bind(W), serve = () => { W.fetch = (u, o) => String(u).endsWith("lessons/second/lesson.json") ? Promise.resolve(new W.Response(JSON.stringify(L2))) : get(u, o); };
-  serve(); K.catalog.items.push({ id: "second", subject: "数学Ⅰ", unit: "2次関数", title: L2.title, description: "", duration: 110, points: 2 });
+  serve(); K.catalog.items.push({ id: "second", subject: "数学Ⅰ", unit: "二次関数", topic: "M1-3-02", title: L2.title, description: "", duration: 110, points: 2 });
   W.location.hash = "second"; await until(() => !$("learn").hidden && $("h-title").textContent === "2つ目の教材");
   t("別の教材を開ける", K.lesson.id === "second" && $("question").hidden);
   t("教材の停止時間が反映される", await playTo(28.8, () => !$("question").hidden) && Math.abs(K.video.time - 30) < 0.1, K.video.time);
@@ -108,11 +112,15 @@
   await send("正弦定理を使うため");
   t("教材の最大回数と、模範解答OFFが反映される", !!q("[data-go]") && !q(".model"));
   const s2 = K.log.sessions().slice(-1)[0];
+  t("ログに、内容の番号と名前が残る", s2.meta.topic === "M1-3-02" && s2.meta.topicTitle === "二次関数の最大・最小" && K.log.summaryCsv().split("\r\n")[0].includes("内容,内容の番号,教材名"));
   t("ログが教材ごとに分かれ、条件名が残る", K.log.sessions().length === 2 && s2.meta.title === "2つ目の教材" && s2.meta.conditions.label === "テスト条件" && s2.rows.some(r => r.type === "resume"));
   L2.conditions.selfExplanation = false; W.location.hash = ""; await until(() => !$("toc").hidden);
   t("目次に、途中と表示される", $("toc").textContent.includes("途中"));
   W.location.hash = "second"; await until(() => !$("learn").hidden);
   t("自己説明OFFでは、止まらずに再生する", await playTo(29.3, () => K.video.time > 31) && $("question").hidden);
+  const it = K.catalog.get("second"); it.listed = false; W.location.hash = ""; await until(() => !$("toc").hidden);
+  t("目次に載せない教材は、目次にも「次の教材」にも出ない", !$("toc").textContent.includes("2つ目の教材") && !K.catalog.next("sine-law-01") && !K.catalog.next("second"));
+  W.location.hash = "second"; t("目次に載せない教材も、アドレスで開ける", await until(() => !$("learn").hidden)); delete it.listed;
   W.location.hash = "none"; await until(() => !$("toc").hidden);
   t("ない教材のアドレスでは、目次を出して知らせる", $("toc").textContent.includes("見つかりませんでした"));
   K.catalog.items.push({ id: "broken", subject: "数学Ⅰ", unit: "2次関数", title: "壊れた教材", description: "", duration: 0, points: 0 });
@@ -123,6 +131,7 @@
   /* 処理中の再読み込み */
   await open(true);
   await playTo(37, () => !$("question").hidden);
+  K.dialogue.respond = () => new Promise(() => {}); // 応答が届く前に閉じた状態を、必ず作る
   $("answer").value = "送信直後に閉じる"; $("answer").dispatchEvent(new W.Event("input")); $("send").click();
   await open();
   t("応答前に閉じた回答は、入力欄に戻る", $("answer").value === "送信直後に閉じる" && !q("#history .msg"));

@@ -50,7 +50,7 @@ window.KG = window.KG || {};
     pending = {
       ms: now.getTime(), lesson: JSON.parse(JSON.stringify(L)),
       meta: {
-        id, learner, lesson: L.id, subject: L.subject, unit: L.unit, title: L.title, lessonVersion: L.version, lessonHash: KG.hash(L), rubricVersion: L.rubric.version,
+        id, learner, lesson: L.id, subject: L.subject, unit: L.unit, topic: L.topic || "", topicTitle: KG.topicOf(L.topic)?.title || "", title: L.title, lessonVersion: L.version, lessonHash: KG.hash(L), rubricVersion: L.rubric.version,
         conditions: { ...L.conditions }, support: JSON.parse(JSON.stringify(L.support)), evaluator: KG.config.ai.evaluator, startedAt: KG.stamp(now)
       }
     };
@@ -86,7 +86,7 @@ window.KG = window.KG || {};
     [pre + "誤概念", d => get(d) && names(d, errOf(get(d)))], [pre + "判定根拠", d => get(d) && evidence(get(d))]
   ];
   const base = [
-    ["学習者ID", d => d.meta.learner], ["セッションID", d => d.meta.id], ["科目", d => d.meta.subject], ["単元", d => d.meta.unit], ["教材名", d => d.meta.title], ["教材ID", d => d.meta.lesson], ["教材バージョン", d => d.meta.lessonVersion],
+    ["学習者ID", d => d.meta.learner], ["セッションID", d => d.meta.id], ["科目", d => d.meta.subject], ["単元", d => d.meta.unit], ["内容", d => d.meta.topicTitle], ["内容の番号", d => d.meta.topic], ["教材名", d => d.meta.title], ["教材ID", d => d.meta.lesson], ["教材バージョン", d => d.meta.lessonVersion],
     ["教材設定の識別値", d => d.meta.lessonHash], ["評価基準バージョン", d => d.meta.rubricVersion], ["条件名", d => d.meta.conditions.label]
   ];
   const span = r => (r ? `${KG.mmss(r.start)}-${KG.mmss(r.end)}` : "");

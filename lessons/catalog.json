@@ -1,6 +1,9 @@
 {
   "schema": 1,
   "title": "数学の動画教材",
+  "planned": true,
+  "hidden": [],
+  "extra": [],
   "items": [
     {
       "id": "sine-law-01",
@@ -9,7 +12,8 @@
       "title": "正弦定理の利用",
       "description": "2つの角と1つの辺が分かっている三角形で、残りの辺の長さを求めます。",
       "duration": 110,
-      "points": 2
+      "points": 2,
+      "topic": "M1-2-04"
     }
   ]
 }

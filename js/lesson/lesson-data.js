@@ -16,7 +16,7 @@ KG.DEFAULT_LESSON = {
   id: "sine-law-01",
   version: "2.0",
   subject: "数学Ⅰ",
-  unit: "図形と計量",
+  unit: "図形と計量", topic: "M1-2-04",
   title: "正弦定理の利用",
   description: "2つの角と1つの辺が分かっている三角形で、残りの辺の長さを求めます。",
   video: { src: "", fileName: "", demoDeck: "sine-law", demoDuration: 110 },

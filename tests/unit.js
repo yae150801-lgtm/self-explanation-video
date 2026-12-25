@@ -151,8 +151,17 @@
   const v2 = KG.normalizeLesson({ ...clone(KG.DEFAULT_LESSON), unit: undefined, subject: "数学Ⅰ　図形と計量" });
   t("Ver.2の教材の科目と単元を分ける", v2.subject === "数学Ⅰ" && v2.unit === "図形と計量");
   /* 目次 */
-  const cat = KG.normalizeCatalog({ items: [{ id: "a", subject: "数学Ⅰ", unit: "u1", title: "1" }, { id: "b", subject: "数学A", unit: "u2", title: "2" }, { id: "c", subject: "数学Ⅰ", unit: "u1", title: "3" }, { id: "../x", title: "4" }, { id: "a", title: "5" }] });
-  t("目次を科目・単元に分け、不正なIDと重複を除く", JSON.stringify(KG.groupCatalog(cat.items).map(g => [g.subject, g.units.map(x => x.items.map(y => y.id).join(""))])) === '[["数学Ⅰ",["ac"]],["数学A",["b"]]]', cat);
+  const cat = KG.normalizeCatalog({ hidden: ["M1-1-01"], extra: [{ id: "own-1", subject: "数学Ⅰ", unit: "数と式", title: "中学校の復習" }, { id: "own-2", subject: "探究", unit: "課題", title: "調べる" }], items: [{ id: "a", topic: "M1-2-04", title: "1" }, { id: "b", topic: "MC-3-03", title: "2", listed: false }, { id: "c", topic: "M1-2-04", title: "3" }, { id: "d", subject: "数学Ⅰ", unit: "図形と計量", title: "4" }, { id: "e", topic: "own-2", title: "5" }, { id: "../x", title: "6" }, { id: "a", title: "7" }] });
+  const all = g => g.flatMap(x => x.units.flatMap(u => u.topics)), ids = g => all(g).filter(x => x.items.length).map(x => (x.id || "-") + ":" + x.items.map(y => y.id).join("")).join(" "), O = KG.outline(cat);
+  t("科目と単元が、学習指導要領の名前と順番どおり", KG.CURRICULUM.subjects.map(g => g.subject + ":" + g.units.map(u => u.unit).join("、")).join(" / ") === "数学Ⅰ:数と式、図形と計量、二次関数、データの分析、課題学習 / 数学Ⅱ:いろいろな式、図形と方程式、指数関数・対数関数、三角関数、微分・積分の考え、課題学習 / 数学Ⅲ:極限、微分法、積分法、課題学習 / 数学A:図形の性質、場合の数と確率、数学と人間の活動 / 数学B:数列、統計的な推測、数学と社会生活 / 数学C:ベクトル、平面上の曲線と複素数平面、数学的な表現の工夫");
+  const T = all(KG.CURRICULUM.subjects);
+  t("内容の番号と名前に、重複や空欄がない", T.length === 135 && new Set(T.map(x => x.id)).size === 135 && T.every(x => /^M[123ABC]-\d-\d\d$/.test(x.id) && x.title && x.ref) && KG.CURRICULUM.subjects.every(g => g.units.every(u => new Set(u.topics.map(x => x.title)).size === u.topics.length)));
+  t("教材を内容ごとに置き、不正なIDと重複を除く", ids(O) === "M1-2-04:ac -:d own-2:e", ids(O));
+  t("足した内容は、同じ名前の単元か新しい科目に入る", O[0].units[0].topics.some(x => x.id === "own-1") && O[O.length - 1].subject === "探究" && O.length === 7);
+  t("隠した内容と、目次に載せない教材は出ない", !all(O).some(x => x.id === "M1-1-01") && !ids(O).includes(":b") && ids(KG.outline(cat, true)).includes("MC-3-03:b"));
+  t("準備中の内容を、まとめて隠せる", all(KG.outline({ ...cat, planned: false })).every(x => x.items.length));
+  t("内容の番号から名前を引ける", KG.topicOf("M1-2-04").title === "正弦定理" && KG.topicOf("M1-2-04").unit === "図形と計量" && KG.topicOf("own-2", cat.extra).subject === "探究" && KG.topicOf("x") === null);
+  t("内容の番号がない以前の教材は、設定の識別値が変わらない", !("topic" in KG.normalizeLesson({ ...clone(KG.DEFAULT_LESSON), topic: undefined })) && !("listed" in KG.normalizeLesson(clone(KG.DEFAULT_LESSON))));
   /* 別の単元 */
   const other = KG.normalizeLesson({ schema: 2, id: "quad", title: "2次関数", chapters: [], points: [{ time: 5, question: "なぜ平方完成をしたのでしょうか。", expectations: [{ label: "頂点が分かる形にする", keywords: "頂点" }, { label: "最小値を求める", keywords: "最小値、最大値" }], relations: [{ from: "E1", to: "E2" }] }] });
   t("別の単元の教材でも評価できる", (await talk(["頂点が分かると最小値が求められるから"], 0, other)).cleared === "self_first" && (await talk(["頂点"], 0, other)).turns[0].support.key === "E2");

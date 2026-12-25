@@ -220,7 +220,7 @@
     if (v === "learn" && !S) v = "toc";
     if (v !== "learn") { video.stop(); save(); }
     for (const id of ["toc", "learn", "done", ...STAFF]) $(id).hidden = id !== v;
-    if (v === "toc") KG.catalogView.open(lost);
+    if (v === "toc") KG.catalogView.open(lost, place);
     if (v === "done") renderDone();
     if (v === "logs") KG.logView.open();
     if (v === "research") KG.researchView.open();
@@ -232,12 +232,12 @@
     $("h-title").textContent = inLesson ? KG.lesson.title : KG.catalog.title;
     document.title = (inLesson ? KG.lesson.title + "｜" : "") + KG.catalog.title;
     if (v === "learn") { renderPanel(); paint(); }
-    scrollTo(0, 0);
+    if (v !== "toc" || !place) scrollTo(0, 0);
   }
 
   /* ---------- 教材を開く ----------
-     アドレスの # の後ろが教材ID。空なら目次を表示する */
-  let lost = false;
+     アドレスの # の後ろが教材ID。空なら目次、M1-2 のような番号なら目次のその場所を表示する */
+  let lost = false, place = "";
   const leave = () => { if (!S) return; video.stop(); save(); run++; busy = false; self = null; video.close(); S = null; };
   const openLesson = async item => {
     leave();
@@ -268,7 +268,8 @@
   const route = () => {
     let id = ""; try { id = decodeURIComponent(location.hash.slice(1)); } catch {}
     const item = KG.catalog.get(id);
-    lost = !!id && !item;
+    place = !item && KG.catalogView.find(id) ? id : "";
+    lost = !!id && !item && !place;
     if (item) return openLesson(item);
     leave(); show("toc");
   };
