@@ -59,15 +59,17 @@ window.KG = window.KG || {};
     const D = KG.DEFAULT_LESSON, C = D.conditions, S = D.support, R = D.rubric;
     const c = raw.conditions || {}, u = raw.support || {}, r = raw.rubric || {}, e = u.end || {};
     const desc = (v, d) => d.map((x, i) => s(v?.[i], x));
+    /* Ver.2までは「数学Ⅰ　図形と計量」のように、科目と単元を1つの欄に書いていた */
+    const [subject, ...rest] = typeof raw.unit === "string" ? [s(raw.subject), raw.unit] : s(raw.subject).split(/[　\s]+/);
     const pid = ids("SE"), cid = ids("ch");
     const seq = [...new Set((s(u.sequence, S.sequence).normalize("NFKC").match(/[123]/g) || []))].join(",") || "1";
     return {
       schema: 2,
-      id: idOf(raw.id) || "lesson", version: s(raw.version, "1.0"), subject: s(raw.subject), title: s(raw.title, "無題の教材"),
+      id: idOf(raw.id) || "lesson", version: s(raw.version, "1.0"), subject, unit: rest.join("　"), title: s(raw.title, "無題の教材"), description: s(raw.description),
       video: {
         src: safeSrc(s(raw.video?.src).trim()), fileName: s(raw.video?.fileName),
         demoDeck: raw.video?.demoDeck === "sine-law" ? "sine-law" : "generic",
-        demoDuration: Math.max(10, n(raw.video?.demoDuration, 110))
+        demoDuration: Math.max(10, n(raw.video?.demoDuration, 110)), duration: n(raw.video?.duration)
       },
       options: { allowForwardSeek: raw.options?.allowForwardSeek !== false },
       conditions: {

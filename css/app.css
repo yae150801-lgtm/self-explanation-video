@@ -128,7 +128,20 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0}.file{cursor:p
 #toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);background:#1a2433;color:#fff;padding:12px 20px;border-radius:8px;max-width:min(560px,calc(100vw - 32px));width:max-content;font-size:15px;visibility:hidden;z-index:50}#toast.on{visibility:visible}
 dialog{border:0;border-radius:10px;padding:24px;max-width:min(460px,calc(100vw - 32px));box-shadow:0 16px 48px #1a243340}dialog.wide{max-width:min(720px,calc(100vw - 32px));width:100%}dialog::backdrop{background:#1a243366}dialog .acts{margin-top:18px}dialog textarea{width:100%;margin-top:12px;font:13px/1.5 ui-monospace,monospace}
 
-/* 教員・研究者用の画面は、濃い帯で学習画面と見分けられるようにする */
+/* 目次 */
+#to-toc{text-decoration:none;color:var(--blue);font-weight:700;margin:0 -16px 0 -12px;flex:none}
+.top{min-height:65px}#h-subject:empty{display:none}#menuwrap{margin-left:auto}.progress:not([hidden])+#menuwrap{margin-left:0}
+.tocpage{max-width:1080px;margin:0 auto;padding:12px 24px 64px}.tocpage .notice{margin:16px 0}
+.subj{display:grid;grid-template-columns:200px minmax(0,1fr);gap:8px 40px;padding:32px 0;border-bottom:1px solid var(--line)}.subj:last-child{border:0}
+.subj h2{font-size:26px;line-height:1.4;color:var(--blue2)}.subj h3{font-size:17px;padding:6px 0 10px}.subj ol+h3{margin-top:28px}
+.subj ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.subj a{display:flex;align-items:center;gap:20px;padding:14px 18px;border:1px solid var(--line);border-radius:8px;color:inherit;text-decoration:none}.subj a:hover{background:var(--tint);border-color:var(--blue)}
+.ti{flex:1;display:grid;gap:2px}.ti b{font-size:17px;color:var(--blue2)}.ti span{font-size:15px;line-height:1.6}.ti small{font-size:13px;color:var(--sub)}
+.st{flex:none;font-size:14px;color:var(--sub)}.st.now{color:var(--amber);font-weight:700}.st.done{color:var(--blue);font-weight:700}
+a.solid,a.line{text-decoration:none}
+#host{position:relative}.broken{position:absolute;inset:0;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+
+/* 研究者用の画面は、濃い帯で学習画面と見分けられるようにする */
 #sandbox{background:#fdf1e3;padding:6px 24px;font-size:14px}
 .staff .progress{visibility:hidden}
 .staff .stick{background:#28303d;color:#fff;border:0}.staff .stick span{color:#cdd5e1}.staff .stick .solid{background:#fff;color:var(--blue2)}.staff .stick .line{background:none;color:#fff;border-color:#8b97a8}.staff .stick .line:hover{background:#3a4453}
@@ -154,5 +167,6 @@ h5{margin:0;font-size:15px}.rv .f:last-child{grid-column:1/-1}.try ol{margin:0;p
 @media(max-width:600px){
   .top{flex-wrap:wrap;gap:4px 12px}.progress{order:3;flex:1 0 100%;max-width:none}.menuwrap{margin-left:auto}.key,.vol,#hint{display:none}.send{justify-content:space-between}.row{gap:0}.time{font-size:13px;margin-left:4px}
   #review-why{display:none}.icon{width:40px}.time{letter-spacing:-.02em}#rate{width:60px;padding:0 2px}.controls{padding-inline:6px}.time{flex:none}
+  .subj{grid-template-columns:minmax(0,1fr);padding:24px 0}.tocpage{padding-inline:16px}.subj a{padding:12px 14px;gap:12px}
   .two,.cols,.cols.two,.idrow{grid-template-columns:minmax(0,1fr)}.rv{grid-template-columns:1fr 1fr}.rv legend+.f{grid-column:1/-1}.chrow{grid-template-columns:90px 1fr}#symbols{grid-template-columns:repeat(6,minmax(0,1fr))}
 }

@@ -56,11 +56,6 @@ window.KG = window.KG || {};
 
     useDemo(deck) { name = ""; attach(new KG.DemoPlayer($("host"), KG.demoDecks[deck])); },
     useUrl(src) { name = src; attach(new KG.VideoPlayer($("host"), src)); },
-    useFile(f) {
-      if (url) URL.revokeObjectURL(url);
-      url = URL.createObjectURL(f); name = f.name || "読み込んだ動画";
-      attach(new KG.VideoPlayer($("host"), url));
-    },
     close() { player?.destroy(); player = null; },
 
     paint() {
@@ -138,12 +133,12 @@ window.KG = window.KG || {};
       $("vol-wrap").classList.toggle("none", !!p.silent);
       $("vol").disabled = $("mute").disabled = !!p.silent;
       $("vol-wrap").title = p.silent ? "デモ映像には音声がありません" : "";
-      hooks.onReady(); V.paint(); hooks.onSource();
+      hooks.onReady(); V.paint();
     }));
     p.on("error", mine(() => {
-      toast("動画を再生できませんでした。デモ映像を表示します。動画の場所と、MP4（H.264）形式かを確認してください。");
-      V.useDemo(KG.lesson.video.demoDeck);
+      if (!KG.lesson.video.src) return toast("動画を再生できませんでした。");
+      $("host").insertAdjacentHTML("beforeend", `<div class="broken"><p>動画を読み込めませんでした。</p><p>通信の状態を確認してください。</p><button class="solid" onclick="location.reload()">再読み込み</button></div>`);
+      $("big-play").hidden = true;
     }));
-    hooks.onSource();
   }
 }

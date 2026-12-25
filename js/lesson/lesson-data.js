@@ -1,6 +1,6 @@
 /* =====================================================================
  * lesson-data.js  デモ教材（データのみ・形式 schema 2）
- * 教材の内容はここ、教員用設定画面、またはJSONで決まる。
+ * 教材の内容はここ、作成画面（教材スタジオ）、またはJSONで決まる。
  * 評価や画面のコードには、特定の問題に依存する内容を書かない。
  *
  * 文中の $...$ は数式として表示される。時間の単位は秒。
@@ -15,8 +15,10 @@ KG.DEFAULT_LESSON = {
   schema: 2,
   id: "sine-law-01",
   version: "2.0",
-  subject: "数学Ⅰ　図形と計量",
+  subject: "数学Ⅰ",
+  unit: "図形と計量",
   title: "正弦定理の利用",
+  description: "2つの角と1つの辺が分かっている三角形で、残りの辺の長さを求めます。",
   video: { src: "", fileName: "", demoDeck: "sine-law", demoDuration: 110 },
   options: { allowForwardSeek: true },
 

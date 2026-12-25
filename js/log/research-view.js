@@ -48,7 +48,7 @@ window.KG = window.KG || {};
   const open = () => {
     const list = log.sessions().reverse(), s = list.find(x => x.meta.id === chosen) || list.find(x => x.meta.id === log.current) || list[0];
     const ids = s ? [...new Set(s.rows.filter(r => r.type === "answer").map(r => r.point))] : [];
-    $("research").innerHTML = `<div class="stick"><div><h2>評価結果の確認</h2><span>研究者用</span></div><div class="acts"><button type="button" class="line" data-act="logs">学習ログ</button><button type="button" class="line" data-act="learn">学習画面に戻る</button></div></div>
+    $("research").innerHTML = `<div class="stick"><div><h2>評価結果の確認</h2><span>研究者用</span></div><div class="acts"><button type="button" class="line" data-act="logs">学習ログ</button><button type="button" class="line" data-act="learn">戻る</button></div></div>
       <div class="page"><p class="lead">学習者には表示しない画面です。評価は、キーワードと文の形による模擬判定です。</p>
       ${s ? `<label class="f" for="r-session"><span>セッション</span><select id="r-session">${list.map(x => `<option value="${esc(x.meta.id)}" ${x === s ? "selected" : ""}>${esc(x.meta.startedAt)}　${esc(x.meta.learner)}　${esc(x.meta.title)}${x.meta.id === log.current ? "（学習中）" : ""}</option>`).join("")}</select></label>
         <p class="note">教材 ${esc(s.meta.lesson)}（${esc(s.meta.lessonVersion)}）　評価基準 ${esc(s.meta.rubricVersion)}　条件 ${esc(s.meta.conditions.label) || "名称なし"}　評価方式 ${esc(s.meta.evaluator)}</p>

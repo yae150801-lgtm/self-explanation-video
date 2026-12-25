@@ -9,12 +9,13 @@
 {
   const { $, esc, rich, plain, mmss, store, toast, emit, video, explainView: panel, dialogue } = KG;
   const EPS = 0.05;
-  let S, busy = false, run = 0, self = null;
+  let S = null, busy = false, run = 0, self = null;
 
   /* ---------- 状態 ---------- */
   const fresh = () => ({ lesson: KG.lesson.id, rev: KG.hash(KG.lesson), session: KG.log.newSession(), active: null, review: null, pts: {}, frontier: 0, time: 0, draft: "", complete: false });
   const rec = id => (S.pts[id] ||= dialogue.newRecord());
-  const save = () => { if (video.info.kind) S.time = video.time; S.draft = panel.draft; store.set("state", S); };
+  const key = () => "state." + KG.lesson.id;
+  const save = () => { if (!S) return; if (video.info.kind) S.time = video.time; S.draft = panel.draft; store.set(key(), S); };
 
   /* 自己説明プロンプトがOFFの条件では、発問を出さずに動画だけを流す */
   const points = () => (KG.lesson.conditions.selfExplanation ? KG.lesson.points : []);
@@ -100,7 +101,6 @@
       if (back > 0) video.jump(back);
       paint();
     },
-    onSource: () => KG.teacher?.videoChanged(),
     onReviewEnd: () => endReview(false),
     view: () => ({
       seen: S.frontier, limit: limit(), review: S.review, idle: !S.active, chapters: KG.lesson.chapters,
@@ -202,47 +202,75 @@
   /* ---------- 完了 ---------- */
   function finish() {
     video.pause();
-    if (!S.complete) { S.complete = true; emit("complete", { t: video.duration }); }
+    if (!S.complete) { S.complete = true; emit("complete", { t: video.duration }); store.set("done", { ...store.get("done", {}), [KG.lesson.id]: true }); }
     S.active = null; save(); paint(); show("done");
   }
   const renderDone = () => {
+    const next = KG.catalog.next(KG.lesson.id);
     const showModel = KG.lesson.conditions.model;
     $("done").innerHTML = `<div class="page"><h2>学習が完了しました</h2><p class="lead">「${esc(KG.lesson.title)}」の動画を最後まで視聴しました。${points().length ? showModel ? "自分の説明を、説明の例と比べて振り返りましょう。" : "自分の説明を振り返りましょう。" : ""}</p>
       ${points().map((p, i) => { const d = rec(p.id); return `<section class="recap"><h3>問い${i + 1}　${rich(p.question)}</h3>
         <div class="${showModel ? "two" : ""}"><div><h4>あなたの説明</h4>${d.turns.length ? d.turns.map(a => `<p>${esc(a.answer)}</p>`).join("") : "<p>回答はありません。</p>"}</div>${showModel ? `<div><h4>説明の例</h4><p>${rich(p.modelAnswer)}</p></div>` : ""}</div></section>`; }).join("")}
-      <div class="acts start"><button class="solid" data-act="learn">動画を見直す</button><button class="line" data-act="restart">最初から学習する</button></div></div>`;
+      <div class="acts start">${next ? `<a class="solid" href="#${esc(next.id)}">次の教材へ：${esc(next.title)}</a>` : ""}<a class="${next ? "line" : "solid"}" href="#">目次に戻る</a><button class="line" data-act="learn">動画を見直す</button><button class="line" data-act="restart">最初から学習する</button></div></div>`;
   };
 
   /* ---------- 画面の切り替え ---------- */
+  const STAFF = ["logs", "research"];
   function show(v) {
-    if (v !== "learn") video.stop();
-    for (const id of ["learn", "done", "teacher", "logs", "research"]) $(id).hidden = id !== v;
+    if (v === "learn" && !S) v = "toc";
+    if (v !== "learn") { video.stop(); save(); }
+    for (const id of ["toc", "learn", "done", ...STAFF]) $(id).hidden = id !== v;
+    if (v === "toc") KG.catalogView.open(lost);
     if (v === "done") renderDone();
-    if (v === "teacher") KG.teacher.open();
     if (v === "logs") KG.logView.open();
     if (v === "research") KG.researchView.open();
-    document.body.classList.toggle("staff", ["teacher", "logs", "research"].includes(v));
+    const inLesson = v === "learn" || v === "done";
+    document.body.classList.toggle("staff", STAFF.includes(v));
+    $("progress").hidden = $("to-toc").hidden = $("restart").hidden = !inLesson;
+    $("menuwrap").hidden = !inLesson && !staffMenu;
+    $("h-subject").textContent = inLesson ? [KG.lesson.subject, KG.lesson.unit].filter(Boolean).join("　") : "";
+    $("h-title").textContent = inLesson ? KG.lesson.title : KG.catalog.title;
+    document.title = (inLesson ? KG.lesson.title + "｜" : "") + KG.catalog.title;
     if (v === "learn") { renderPanel(); paint(); }
     scrollTo(0, 0);
   }
 
-  /* ---------- 教材と動画の読み込み ---------- */
-  const loadLesson = async () => {
-    KG.baseLesson = KG.normalizeLesson(KG.DEFAULT_LESSON);
-    if (KG.config.lessonUrl) {
-      try {
-        const r = await fetch(KG.config.lessonUrl, { cache: "no-cache" });
-        if (!r.ok) throw new Error(r.status);
-        KG.baseLesson = KG.normalizeLesson(await r.json());
-      } catch (e) { console.error(e); toast("教材ファイルを読み込めませんでした。デモ教材を表示します。"); }
+  /* ---------- 教材を開く ----------
+     アドレスの # の後ろが教材ID。空なら目次を表示する */
+  let lost = false;
+  const leave = () => { if (!S) return; video.stop(); save(); run++; busy = false; self = null; video.close(); S = null; };
+  const openLesson = async item => {
+    leave();
+    const mine = ++run;
+    let L;
+    try { L = await KG.catalog.lesson(item); }
+    catch (e) { console.error(e); if (mine === run) { show("toc"); toast("教材を読み込めませんでした。通信の状態を確認して、もう一度選んでください。"); } return; }
+    if (mine !== run) return;
+    KG.lesson = L;
+    const old = store.get(key()), blank = fresh();
+    /* 教材が更新されていたら、最初から始める */
+    const usable = old && old.pts && old.rev === blank.rev;
+    S = usable ? { ...blank, ...old, review: null } : blank;
+    if (S.active && !active()) S.active = null;
+    /* 応答を待つ間に閉じられた回答は、入力欄に戻す */
+    if (S.pending) { const h = S.pts[S.pending.point]?.history; if (h?.[h.length - 1]?.who === "me") h.pop(); S.draft = S.draft || S.pending.text; S.pending = null; }
+    KG.log.begin(S.session);
+    /* 再視聴の途中で閉じられた場合は、そこで終えたものとして元の問いに戻す */
+    if (usable && old.review) {
+      const r = old.review;
+      emit("review_end", { t: S.time, point: S.active, key: r.key, start: r.start, end: S.time, planned: r.end, from: r.from, back: r.back, full: false });
+      S.time = r.back;
     }
-    try { KG.lesson = KG.normalizeLesson(store.get("lesson") || store.v1("lesson") || KG.baseLesson); } catch { KG.lesson = KG.baseLesson; }
+    panel.draft = S.draft || "";
+    if (L.video.src) video.useUrl(L.video.src); else video.useDemo(L.video.demoDeck);
+    show("learn");
   };
-  const loadVideo = async () => {
-    const f = await KG.videoStore.get();
-    if (f instanceof Blob) video.useFile(f);
-    else if (KG.lesson.video.src) video.useUrl(KG.lesson.video.src);
-    else video.useDemo(KG.lesson.video.demoDeck);
+  const route = () => {
+    let id = ""; try { id = decodeURIComponent(location.hash.slice(1)); } catch {}
+    const item = KG.catalog.get(id);
+    lost = !!id && !item;
+    if (item) return openLesson(item);
+    leave(); show("toc");
   };
   const reset = () => {
     run++; busy = false; self = null;
@@ -250,28 +278,27 @@
     S = fresh(); panel.draft = "";
     emit("session", { id: S.session });
     video.jump(0);
-    store.set("state", S);
+    store.set(key(), S);
   };
-  const header = () => { $("h-subject").textContent = KG.lesson.subject; $("h-title").textContent = KG.lesson.title; };
 
-  /* 教材設定・学習ログの画面が使う操作 */
+  /* 学習ログの画面などが使う操作 */
   KG.app = {
     show,
+    get lessonOpen() { return !!S; },
     restart() { reset(); show("learn"); },
-    async applyLesson(lesson) {
-      KG.lesson = lesson;
-      /* 配布教材と同じなら保存しない（配布教材の更新が届くようにするため） */
-      if (JSON.stringify(lesson) === JSON.stringify(KG.baseLesson) && !store.v1("lesson")) store.del("lesson"); else store.set("lesson", lesson);
-      video.close(); reset(); header(); await loadVideo();
-    },
-    async setVideo(file) { reset(); video.useFile(file); return KG.videoStore.set(file); },
-    async clearVideo() { await KG.videoStore.del(); reset(); await loadVideo(); }
+    /* 学習者が替わったとき。画面の進み具合だけを消し、ログは残す */
+    newLearner() {
+      if (S) { video.stop(); run++; busy = false; self = null; video.close(); S = null; }
+      store.keys("state.").forEach(store.del); store.del("done");
+      if (location.hash.length > 1) location.hash = ""; else route();
+    }
   };
 
   /* ---------- メニュー ---------- */
+  const staffMenu = KG.config.staffMenu || new URLSearchParams(location.search).has("staff");
   const bindMenu = () => {
     const menu = on => { $("menu").hidden = !on; $("menu-btn").setAttribute("aria-expanded", on); };
-    $("staff").hidden = !(KG.config.staffMenu || new URLSearchParams(location.search).has("staff"));
+    $("staff").hidden = !staffMenu;
     $("menu-btn").onclick = () => menu($("menu").hidden);
     document.addEventListener("keydown", e => { if (e.key === "Escape") menu(false); });
     document.addEventListener("click", async e => {
@@ -289,31 +316,18 @@
   addEventListener("error", e => { if (e.error) fatal(e.error); });
   addEventListener("unhandledrejection", e => { if (e.reason instanceof TypeError || e.reason instanceof ReferenceError) fatal(e.reason); });
   $("fatal-reload").onclick = () => location.reload();
-  $("fatal-reset").onclick = () => { for (const k of ["lesson", "state", "draft"]) store.del(k); location.reload(); };
+  $("fatal-reset").onclick = () => { store.keys("state.").forEach(store.del); location.hash = ""; location.reload(); };
 
-  /* ---------- 起動：前回の続きがあれば復元 ---------- */
+  /* ---------- 起動 ---------- */
   (async () => {
-    await loadLesson();
-    const old = store.get("state"), blank = fresh();
-    const usable = old && old.pts && old.lesson === blank.lesson && old.rev === blank.rev;
-    S = usable ? { ...blank, ...old, review: null } : blank;
-    if (S.active && !active()) S.active = null;
-    /* 応答を待つ間に閉じられた回答は、入力欄に戻す */
-    if (S.pending) { const h = S.pts[S.pending.point]?.history; if (h?.[h.length - 1]?.who === "me") h.pop(); S.draft = S.draft || S.pending.text; S.pending = null; }
-    KG.log.begin(S.session);
-    /* 再視聴の途中で閉じられた場合は、そこで終えたものとして元の問いに戻す */
-    if (usable && old.review) {
-      const r = old.review;
-      emit("review_end", { t: S.time, point: S.active, key: r.key, start: r.start, end: S.time, planned: r.end, from: r.from, back: r.back, full: false });
-      S.time = r.back;
-    }
+    KG.lesson = KG.normalizeLesson(KG.DEFAULT_LESSON);
     $("sandbox").hidden = !KG.sandbox;
-    header(); bindMenu();
+    bindMenu();
     panel.init({ onSubmit: submit, onReview: startReview, onContinue: goOn, onDraft: save });
     video.init(hooks);
-    panel.draft = S.draft || "";
-    await loadVideo();
-    show("learn");
+    await KG.catalog.load();
+    route();
+    addEventListener("hashchange", route);
     addEventListener("pagehide", save);
   })().catch(fatal);
 }

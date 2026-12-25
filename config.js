@@ -5,14 +5,13 @@
 window.KG = window.KG || {};
 
 KG.config = {
-  /* 配布する教材。教材設定画面で書き出したJSONの場所（例: "lessons/sine-law.json"）。
-     空なら js/lesson/lesson-data.js のデモ教材を使う。 */
-  lessonUrl: "",
+  /* 目次の場所。作成画面（教材スタジオ）が書き出す */
+  catalogUrl: "lessons/catalog.json",
 
-  /* 教材設定・学習ログのメニューを常に表示するか。
+  /* 学習ログ・評価結果のメニューを常に表示するか。
      false にすると、URLの末尾に ?staff=1 を付けたときだけ表示する。
      目立たなくするだけで、アクセス制限ではない。 */
-  staffMenu: true,
+  staffMenu: false,
 
   /* 評価と応答文の方式。"mock"・"template" は通信しない模擬AI。
      "api" は自前のサーバーを経由して生成AIを使う場合の接続口で、サーバーは未作成。 */

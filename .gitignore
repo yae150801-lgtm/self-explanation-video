@@ -9,3 +9,6 @@ learning-log*.json
 summary_*.csv
 answers_*.csv
 video-events_*.csv
+
+# 作成画面（教材スタジオ）は公開しない。中に独立したGitの履歴をもつ
+studio/

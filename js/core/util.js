@@ -30,23 +30,8 @@ window.KG = window.KG || {};
     get(k, d = null) { try { const v = localStorage.getItem(PRE + k); return v === null ? mem[k] ?? d : JSON.parse(v); } catch { return mem[k] ?? d; } },
     set(k, v) { mem[k] = v; try { localStorage.setItem(PRE + k, JSON.stringify(v)); return true; } catch { return false; } },
     del(k) { delete mem[k]; try { localStorage.removeItem(PRE + k); } catch {} },
+    keys(start) { const k = new Set(Object.keys(mem)); try { Object.keys(localStorage).forEach(x => x.startsWith(PRE) && k.add(x.slice(PRE.length))); } catch {} return [...k].filter(x => x.startsWith(start)); },
     v1(k) { if (KG.sandbox) return null; try { return JSON.parse(localStorage.getItem("kg." + k)); } catch { return null; } }
-  };
-  /* 動画本体は容量が大きいためIndexedDBへ */
-  const idb = (mode, fn) => new Promise((ok, ng) => {
-    const o = indexedDB.open("kg-video", 1);
-    o.onupgradeneeded = () => o.result.createObjectStore("v");
-    o.onerror = () => ng(o.error);
-    o.onsuccess = () => {
-      const tx = o.result.transaction("v", mode), r = fn(tx.objectStore("v"));
-      tx.oncomplete = () => { ok(r.result); o.result.close(); };
-      tx.onerror = tx.onabort = () => { ng(tx.error); o.result.close(); };
-    };
-  });
-  KG.videoStore = {
-    get: async () => { if (KG.sandbox) return null; try { return await idb("readonly", s => s.get("file")); } catch { return null; } },
-    set: async f => { if (KG.sandbox) return true; try { await idb("readwrite", s => s.put(f, "file")); return true; } catch { return false; } },
-    del: async () => { if (KG.sandbox) return; try { await idb("readwrite", s => s.delete("file")); } catch {} }
   };
 
   let tt;

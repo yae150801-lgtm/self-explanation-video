@@ -148,6 +148,11 @@
   const src = v => KG.normalizeLesson({ ...clone(L), video: { src: v } }).video.src;
   t("動画の場所は相対パスとhttpsだけ", src("video/a.mp4") === "video/a.mp4" && src("https://example.com/a.mp4") !== "" && src("javascript:alert(1)") === "" && src("//example.com/a.mp4") === "");
   t("時間の読み書き", KG.parseTime("01:05") === 65 && KG.parseTime("1:75") === null && KG.timeText(65.5) === "01:05.5");
+  const v2 = KG.normalizeLesson({ ...clone(KG.DEFAULT_LESSON), unit: undefined, subject: "数学Ⅰ　図形と計量" });
+  t("Ver.2の教材の科目と単元を分ける", v2.subject === "数学Ⅰ" && v2.unit === "図形と計量");
+  /* 目次 */
+  const cat = KG.normalizeCatalog({ items: [{ id: "a", subject: "数学Ⅰ", unit: "u1", title: "1" }, { id: "b", subject: "数学A", unit: "u2", title: "2" }, { id: "c", subject: "数学Ⅰ", unit: "u1", title: "3" }, { id: "../x", title: "4" }, { id: "a", title: "5" }] });
+  t("目次を科目・単元に分け、不正なIDと重複を除く", JSON.stringify(KG.groupCatalog(cat.items).map(g => [g.subject, g.units.map(x => x.items.map(y => y.id).join(""))])) === '[["数学Ⅰ",["ac"]],["数学A",["b"]]]', cat);
   /* 別の単元 */
   const other = KG.normalizeLesson({ schema: 2, id: "quad", title: "2次関数", chapters: [], points: [{ time: 5, question: "なぜ平方完成をしたのでしょうか。", expectations: [{ label: "頂点が分かる形にする", keywords: "頂点" }, { label: "最小値を求める", keywords: "最小値、最大値" }], relations: [{ from: "E1", to: "E2" }] }] });
   t("別の単元の教材でも評価できる", (await talk(["頂点が分かると最小値が求められるから"], 0, other)).cleared === "self_first" && (await talk(["頂点"], 0, other)).turns[0].support.key === "E2");
