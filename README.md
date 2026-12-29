@@ -1,4 +1,4 @@
-# 自己説明つき動画教材（Ver.3.2）
+# 自己説明つき動画教材（Ver.4.0 確認中）
 
 動画を重要な操作の直後に止め、「何のための操作か」を学習者に説明してもらう、数学の動画教材です。目次は高等学校学習指導要領（平成30年告示）の数学6科目に沿い、科目、単元、内容ごとに教材を選べます。回答に足りない要素に応じて、問い返し、ヒント、関連する場面の再視聴を出し分けます。
 HTML、CSS、JavaScriptだけの静的サイトで、ビルドやインストールは不要です。
@@ -7,6 +7,7 @@ HTML、CSS、JavaScriptだけの静的サイトで、ビルドやインストー
 
 | 文書 | 内容 |
 |---|---|
+| [FLOW.md](FLOW.md) | 要素別支援の教材（Ver.4）の使い方、設定、実践前の確認 |
 | [EVALUATION.md](EVALUATION.md) | 評価の仕組み、累積評価、支援の選び方、基準の変え方 |
 | [RESEARCH_LOG.md](RESEARCH_LOG.md) | ログの項目、CSVの列、保存場所 |
 | [ROADMAP.md](ROADMAP.md) | 生成AIとの連携、学校で使う前の課題、未実装の機能 |
@@ -25,6 +26,8 @@ python3 -m http.server 8000
 - 目次の1つの単元を開く: http://localhost:8000/#M1-2 （科目は `#M1`、内容は `#M1-2-04`）
 - 研究者用メニュー: http://localhost:8000/?staff=1 （ログの確認と書き出し、学習者IDの変更）
 - 試用モード: http://localhost:8000/?sandbox=1 （通常の記録や設定とは別に保存します）
+- 要素別支援の教材のデモ: http://localhost:8000/?demo=1#sine-01
+- 要素別支援のテスト: http://localhost:8000/tests/flow.html （約40秒）
 - 評価と設定のテスト: http://localhost:8000/tests/
 - 画面の通しテスト: http://localhost:8000/tests/e2e.html （約40秒。タブを表示したまま待ちます）
 
@@ -41,6 +44,7 @@ python3 -m http.server 8000
 | 動画再生 | `js/video/` | `player.js` 再生 / `video-view.js` 操作部 / `demo-slides.js` デモ映像 |
 | 評価と支援 | `js/ai/` | `text.js` 表記揺れと否定 / `mock.js` 評価 / `cumulative.js` 累積 / `support.js` 支援の選択 / `respond.js` 応答文 / `client.js` 入口と検査 / `api.js` サーバー接続 |
 | 自己説明 | `js/explain/` | `dialogue.js` 1回の回答の処理 / `explain-view.js` 表示と入力 |
+| 要素別支援の教材 | `problems/`、`js/flow/` | [FLOW.md](FLOW.md) を参照。Ver.3までの教材とは別に動く |
 | 学習ログ | `js/log/` | `logger.js` 記録と書き出し / `log-view.js` ログ画面 / `research-view.js` 評価結果の確認 |
 | 学習の流れ | `js/app.js` | 上の機能をつなぐ |
 | 共通処理、見た目 | `js/core/util.js`、`css/app.css` | |

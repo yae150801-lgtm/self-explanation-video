@@ -20,5 +20,13 @@ KG.config = {
     responder: "template",       // 応答文: "template" または "api"
     endpoint: "/api/explanation",
     timeoutMs: 30000
+  },
+
+  /* 要素別支援の教材（problems/）の設定 */
+  flow: {
+    catalogUrl: "problems/index.json",
+    endpoint: "",                // 判定用サーバーのアドレス。空なら未接続で、デモ（?demo=1）だけが使える
+    responder: "template",       // 支援文: "template"（教材設定の定型文）または "api"（失敗したら定型文）
+    timeoutMs: 30000
   }
 };

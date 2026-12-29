@@ -133,6 +133,7 @@ window.KG = window.KG || {};
     get learner() { return learner; }, get current() { return cur; },
     newSession: () => "S-" + KG.stamp().replace(/\D/g, "") + "-" + rand(4),
     setLearner(v) { learner = v || "L-" + rand(6); store.set("learner", learner); return learner; },
+    table, detach() { cur = null; rows = []; pending = null; }, // detach: 要素別支援の教材を開いている間は記録しない
     begin, add, sessions: all, lessonOf: h => store.get("lessons", {})[h],
     legacy: () => { const v = store.v1("log"); return Array.isArray(v) && v.length ? v : null; },
     json: () => JSON.stringify({ format: "kg-learning-log", formatVersion: 2, exportedAt: KG.stamp(), sessions: all().map(s => ({ ...s.meta, events: s.rows })), lessons: store.get("lessons", {}), version1Log: KG.log.legacy() || [] }, null, 2),

@@ -17,6 +17,7 @@ window.KG = window.KG || {};
         <p class="note">再分析には、回答文と使った教材設定をそのまま含むJSONも保存してください。</p>
         ${old ? `<div class="acts start">${btn("Ver.1の記録（JSON）", "legacy")}</div><p class="note">Ver.1の記録が${old.length}件残っています。このサイトでは変更も削除もしません。</p>` : ""}
         ${KG.store.get("lesson") ? `<div class="acts start">${btn("Ver.2で編集した教材設定（JSON）", "lesson2")}</div><p class="note">この端末で編集した教材設定が残っています。Ver.3の学習画面では使いません。作成画面で読み込めます。</p>` : ""}</section>
+      ${KG.flowLogView.section()}
       <section><h3>学習者ID</h3><div class="idrow"><label class="f" for="lid"><span>匿名のID（半角英数字とハイフン、20文字まで）</span><input id="lid" value="${esc(log.learner)}" maxlength="20" autocomplete="off"></label>${btn("このIDで始める", "setId")}${btn("新しいIDで始める", "newId")}</div><p class="note">氏名や出席番号など、個人が分かる情報は入力しないでください。</p></section>
       <section><h3>記録</h3>${none ? `<p class="note">まだ記録がありません。</p>` : `<div class="scroll"><table><thead><tr><th>日時</th><th>学習者ID</th><th>種類</th><th>動画</th><th>問い</th><th>内容</th></tr></thead><tbody>${
         rows.slice(-200).reverse().map(r => `<tr><td>${esc(r.at)}</td><td>${esc(r.learner)}</td><td>${esc(log.LABEL[r.type] || r.type)}</td><td>${r.t === undefined ? "" : mmss(+r.t || 0)}</td><td>${esc(r.point)}</td><td class="d">${esc(detail(r)).replace(/\n/g, "<br>")}</td></tr>`).join("")

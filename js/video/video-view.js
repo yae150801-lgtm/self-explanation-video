@@ -56,6 +56,8 @@ window.KG = window.KG || {};
 
     useDemo(deck) { name = ""; attach(new KG.DemoPlayer($("host"), KG.demoDecks[deck])); },
     useUrl(src) { name = src; attach(new KG.VideoPlayer($("host"), src)); },
+    usePlayer(p) { name = ""; attach(p); },
+    setHooks(h) { hooks = h; },
     close() { player?.destroy(); player = null; },
 
     paint() {
@@ -116,7 +118,7 @@ window.KG = window.KG || {};
         resume = false;
       };
       $("chapters").onclick = e => { const b = e.target.closest("[data-ch]"); if (b) V.seekTo(+b.dataset.ch); };
-      $("review-end").onclick = hooks.onReviewEnd;
+      $("review-end").onclick = () => hooks.onReviewEnd();
       document.addEventListener("keydown", e => {
         if ($("learn").hidden || e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input,textarea,select,button,summary,dialog")) return;
         if (e.key === " " || e.key === "k") { e.preventDefault(); V.toggle(); }
@@ -140,6 +142,7 @@ window.KG = window.KG || {};
       hooks.onReady(); V.paint();
     }));
     p.on("error", mine(() => {
+      hooks.onError?.();
       if (!KG.lesson.video.src) return toast("動画を再生できませんでした。");
       $("host").insertAdjacentHTML("beforeend", `<div class="broken"><p>動画を読み込めませんでした。</p><p>通信の状態を確認してください。</p><button class="solid" onclick="location.reload()">再読み込み</button></div>`);
       $("big-play").hidden = true;
