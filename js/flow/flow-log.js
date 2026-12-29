@@ -33,7 +33,7 @@ window.KG = window.KG || {};
     cur = id; pending = null; rows = load(id); eids = new Set(rows.map(r => r.eid));
     if (sessions.some(s => s.id === id)) return add("resume");
     const raw = KG.exportProblemSet(set), V = KG.FLOW_VERSION;
-    pending = { set: raw, meta: { id, learner: KG.log.learner, mode: KG.demo ? "demo" : "research", judge: info.judge, model: "", lesson: set.id, lessonVersion: set.version, title: set.title, topic: set.topic || "", setHash: KG.hash(raw), problems: set.problems.map(p => ({ id: p.id, version: p.version })), videoState: info.video, criteria: V.criteria, prompt: V.prompt, rules: V.rules, app: V.app, startedAt: KG.stamp(), endedAt: "" } };
+    pending = { set: raw, meta: { id, learner: KG.log.learner, mode: KG.demo ? "demo" : KG.flowApi() ? "research" : "trial", judge: info.judge, model: "", lesson: set.id, lessonVersion: set.version, title: set.title, topic: set.topic || "", setHash: KG.hash(raw), problems: set.problems.map(p => ({ id: p.id, version: p.version })), videoState: info.video, criteria: V.criteria, prompt: V.prompt, rules: V.rules, app: V.app, startedAt: KG.stamp(), endedAt: "" } };
   };
 
   /* ---------- 書き出し ---------- */
@@ -43,7 +43,7 @@ window.KG = window.KG || {};
   const OPS = { play: "再生", pause: "一時停止", auto_stop: "停止点で停止", seek: "シーク", rate: "再生速度変更", captions: "字幕の切り替え", continue: "本編を再開" };
   const RESULT = { completed: "完了", aborted: "途中終了", failed: "読込失敗", interrupted: "画面を閉じて中断" };
   const REC = { watch: "再視聴する", skip: "再視聴せずに回答する", answered: "選ばずに回答した" };
-  const base = [["セッションID", d => d.meta.id], ["学習者ID（匿名）", d => d.meta.learner], ["データの種別", d => (d.meta.mode === "demo" ? "デモ" : "研究用")], ["判定", d => (d.meta.judge === "api" ? "実API" : "デモ判定")], ["教材ID", d => d.meta.lesson], ["教材の版", d => d.meta.lessonVersion], ["設定の識別値", d => d.meta.setHash]];
+  const base = [["セッションID", d => d.meta.id], ["学習者ID（匿名）", d => d.meta.learner], ["データの種別", d => ({ demo: "デモ", trial: "試用（模擬判定）" }[d.meta.mode] || "研究用")], ["判定", d => (d.meta.judge === "api" ? "実API" : "模擬判定")], ["教材ID", d => d.meta.lesson], ["教材の版", d => d.meta.lessonVersion], ["設定の識別値", d => d.meta.setHash]];
   const four = (pre, get) => [["関連性", "relevance"], ["正確性", "accuracy"], ["完全性", "completeness"], ["理由づけ", "reasoning"]].map(([n, k]) => [pre + n, d => { const v = get(d); return v ? (v[k] === null ? "判定なし" : v[k]) : ""; }]);
   const elementsOf = d => store.get("flow.sets", {})[d.meta.setHash]?.problems.find(p => p.id === d.p)?.elements || [];
 
@@ -53,6 +53,8 @@ window.KG = window.KG || {};
     const end = ends[ends.length - 1], open = !end || (re && re.seq > end.seq), J = of("judged"), last = J[J.length - 1];
     return { start, end: open ? null : end, first: J[0]?.original, last: open ? last?.original : end.final, answers: J.length, sec: start ? Math.round(((open ? R[R.length - 1] : end).ms - start.ms) / 100) / 10 : "", rewrite: of("rewrite_prompt").length, self: of("self_eval").pop()?.value || "", review: J.some(r => r.reviewRequired), R, of };
   };
+  /* 要素の状態が変わった回答だけを並べる（例: S1 達成 → S3 誤り） */
+  const pastOf = (J, id) => J.reduce((a, r) => { const s = r.elements[id]?.state; if (s !== a.s) { a.L.push(`${r.answerId} ${EL[s]}`); a.s = s; } return a; }, { s: "missing", L: [] }).L.join(" → ");
   const problems = () => all().flatMap(s => [...new Set(s.rows.filter(r => r.type === "problem_start").map(r => r.point))].map(p => ({ meta: s.meta, p, s: summarize(s.rows, p) })));
 
   const problemsCsv = () => {
@@ -62,8 +64,8 @@ window.KG = window.KG || {};
       ["セッション開始", d => d.meta.startedAt], ["セッション終了", d => d.meta.endedAt], ["問題ID", d => d.p], ["問いの表示日時", d => d.s.start.at], ["終了日時", d => d.s.end?.at],
       ...four("初回_", d => d.s.first), ...four("最終_", d => d.s.last), ["回答数", d => d.s.answers], ["所要時間（秒）", d => d.s.sec], ["最終再構成", d => (d.s.rewrite ? "あり" : "なし")],
       ["終了理由", d => (d.s.end ? KG.END_REASONS[d.s.end.reason] : "途中")], ["自己評価", d => d.s.self], ["要確認の判定", d => (d.s.review ? "あり" : "なし")],
-      ...ids.flatMap(id => [[`${id}_支援回数`, d => d.s.of("support").filter(r => r.element === id).length], [`${id}_AIによる補完`, d => (d.s.of("supplement").some(r => r.element === id) ? "あり" : "なし")], [`${id}_達成の取り消し`, d => d.s.of("revoked").filter(r => r.element === id).length], [`${id}_最後の状態`, d => EL[d.s.of("judged").pop()?.elements[id]?.state]]]),
-      ["区間の推薦回数", d => d.s.of("recommend").length], ["再視聴回数", d => d.s.of("replay_start").length], ["再視聴の実再生時間（秒）", d => Math.round(d.s.of("replay_end").reduce((a, r) => a + r.watchedSec, 0) * 10) / 10]
+      ...ids.flatMap(id => [[`${id}_支援回数`, d => d.s.of("support").filter(r => r.element === id).length], [`${id}_AIによる補完`, d => (d.s.of("supplement").some(r => r.element === id) ? "あり" : "なし")], [`${id}_達成の取り消し`, d => d.s.of("revoked").filter(r => r.element === id).length], [`${id}_状態の履歴`, d => pastOf(d.s.of("judged"), id)], [`${id}_最後の状態`, d => EL[d.s.of("judged").pop()?.elements[id]?.state]]]),
+      ["支援対象の推移", d => d.s.of("support").map(r => r.element).join("→")], ["区間の推薦回数", d => d.s.of("recommend").length], ["推薦への選択", d => { const c = d.s.of("rec_choice").map(r => r.choice); return Object.keys(REC).filter(k => c.includes(k)).map(k => `${REC[k]}${c.filter(x => x === k).length}`).join(" / "); }], ["再視聴回数", d => d.s.of("replay_start").length], ["再視聴の実再生時間（秒）", d => Math.round(d.s.of("replay_end").reduce((a, r) => a + r.watchedSec, 0) * 10) / 10]
     ], data);
   };
   const turnsCsv = () => {
@@ -72,12 +74,12 @@ window.KG = window.KG || {};
     return KG.log.table([
       ...base, ["問題ID", d => d.p], ["順序", d => d.n], ["日時", d => d.r.at], ["時刻（ミリ秒）", d => d.r.ms], ["発言ID", d => d.r.turnId], ["発言者", d => WHO[d.r.who]], ["本文", d => d.r.text], ["提示した模範解答", d => d.r.model], ["直前の質問ID", d => d.r.replyTo], ["直前の質問", d => d.r.question],
       ["回答の種類", d => ({ answer: "回答", unknown: "不明", off_topic: "問いとずれた回答" }[d.j?.answerType] || "")], ["発言_関連性", d => d.j?.turn.relevance], ["発言_正確性", d => (d.j ? d.j.turn.accuracy ?? "判定なし" : "")], ...four("元の問い_", d => d.j?.original),
-      ...ids.flatMap(id => [[`${id}_状態`, d => EL[d.j?.elements[id]?.state]], [`${id}_AI補完済み`, d => (d.j ? (d.j.elements[id]?.supplied ? "はい" : "いいえ") : "")], [`${id}_根拠`, d => quote(d.j?.elements[id]?.evidence)]]),
+      ...ids.flatMap(id => [[`${id}_状態`, d => EL[d.j?.elements[id]?.state]], [`${id}_それまでの支援回数`, d => d.j?.elements[id]?.supports], [`${id}_AI補完済み`, d => (d.j ? (d.j.elements[id]?.supplied ? "はい" : "いいえ") : "")], [`${id}_根拠`, d => quote(d.j?.elements[id]?.evidence)]]),
       ["要確認", d => (d.j ? (d.j.reviewRequired ? "はい" : "いいえ") : "")], ["判定の方法", d => d.j?.model], ["支援文の作り方", d => ({ template: "定型文", api: "生成AI", fallback: "生成に失敗し定型文" }[d.r.source] || "")]
     ], data);
   };
   const supportsCsv = () => KG.log.table([
-    ...base, ["問題ID", d => d.r.point], ["日時", d => d.r.at], ["時刻（ミリ秒）", d => d.r.ms], ["できごとID", d => d.r.eid], ["種類", d => EV[d.r.type]], ["対象の要素", d => d.r.element], ["診断", d => KG.DIAGNOSES[d.r.diagnosis]], ["段階", d => d.r.stage], ["その要素の累積支援回数", d => d.r.count],
+    ...base, ["問題ID", d => d.r.point], ["日時", d => d.r.at], ["時刻（ミリ秒）", d => d.r.ms], ["できごとID", d => d.r.eid], ["種類", d => EV[d.r.type]], ["前の支援対象", d => (d.r.type === "support" ? d.r.from || "なし" : "")], ["対象の要素", d => d.r.element], ["診断", d => KG.DIAGNOSES[d.r.diagnosis]], ["段階", d => d.r.stage], ["その要素の累積支援回数", d => d.r.count],
     ["取り消し後の状態", d => (d.r.type === "revoked" ? EL[d.r.state] : "")], ["AI補完済みか", d => (d.r.supplied === undefined ? "" : d.r.supplied ? "はい" : "いいえ")], ["選択・回答", d => (d.r.type === "choice" ? KG.CHOICES[d.r.choice] : d.r.value)], ["補った文", d => (d.r.type === "supplement" ? d.r.text : "")], ["AIの発言ID", d => d.r.messageId], ["直前の回答ID", d => d.r.answerId]
   ], all().flatMap(s => s.rows.filter(r => EV[r.type]).map(r => ({ meta: s.meta, r }))));
   /* 推薦と再視聴は1回につき1行。見なかった推薦も1行残す */

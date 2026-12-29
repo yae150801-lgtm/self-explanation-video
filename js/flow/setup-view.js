@@ -10,8 +10,10 @@ window.KG = window.KG || {};
   /* デモでは、この画面で編集した内容を優先する */
   KG.problemDraft = id => (KG.demo ? store.get(key(id)) : null);
 
-  const get = path => path.split(".").reduce((o, k) => o?.[k], D);
-  const set = (path, v) => { const ks = path.split("."), k = ks.pop(); ks.reduce((o, x) => (o[x] ??= {}), D)[k] = v; };
+  /* キーに「.」を含むものは「~」で書く */
+  const steps = path => path.split(".").map(k => k.replace("~", "."));
+  const get = path => steps(path).reduce((o, k) => o?.[k], D);
+  const set = (path, v) => { const ks = steps(path), k = ks.pop(); ks.reduce((o, x) => (o[x] ??= {}), D)[k] = v; };
   const text = (label, path, rows = 0) => `<label class="f"><span>${label}</span>${rows ? `<textarea rows="${rows}" data-p="${path}">${esc(get(path))}</textarea>` : `<input data-p="${path}" value="${esc(get(path))}">`}</label>`;
   const num = (label, path, min) => `<label class="f t"><span>${label}</span><input type="number" min="${min}" max="9" data-p="${path}" data-k="num" value="${get(path)}"></label>`;
   const time = (label, path) => `<div class="f t"><label><span>${label}</span><input data-p="${path}" data-k="time" placeholder="未設定" value="${get(path) === null ? "" : timeText(get(path))}"></label><button type="button" class="line now" data-s="now" data-arg="${path}">今の位置</button></div>`;
@@ -24,7 +26,7 @@ window.KG = window.KG || {};
     <h4>推薦する区間</h4>${Object.keys(p.clips).map(k => `<div class="card">${text(`区間名（${esc(k)}）`, `problems.${i}.clips.${k}.label`)}${text("着眼点", `problems.${i}.clips.${k}.focus`)}<div class="times">${time("開始", `problems.${i}.clips.${k}.startSec`)}${time("終了", `problems.${i}.clips.${k}.endSec`)}</div></div>`).join("")}
     <h4>説明要素と支援文</h4>${p.elements.map((e, n) => `<details class="pt"><summary><b>${esc(e.id)}</b><span>${esc(e.goal)}</span></summary><div class="in">${text("この要素で説明してほしいこと", `problems.${i}.elements.${n}.goal`)}${e.kind === "knowledge" ? text("2回支援しても未達のときに補う文", `problems.${i}.supplements.${e.id}`) : ""}${Object.keys(p.supports[e.id] || {}).map(k => variants(p, i, e.id, k)).join("")}</div></details>`).join("")}
     ${p.supports["*"] ? `<details class="pt"><summary><b>共通</b><span>どの要素でも使う支援文</span></summary><div class="in">${Object.keys(p.supports["*"]).map(k => variants(p, i, "*", k)).join("")}</div></details>` : ""}
-    <details class="pt"><summary><b>終わり方</b><span>達成、最終再構成、自己評価の文</span></summary><div class="in">${text("達成したときの返事", `problems.${i}.successReply`, 2)}${text("最終再構成の指示", `problems.${i}.rewritePrompt`, 2)}${text("自己評価の問い", `problems.${i}.selfEvalQuestion`)}</div></details></section>`;
+    <details class="pt"><summary><b>終わり方</b><span>達成、最終再構成、自己評価の文</span></summary><div class="in">${text("達成したときの返事", `problems.${i}.successReply`, 2)}${Object.keys(p.afterReplay || {}).map(k => text(`再視聴のあとの問い（${esc(k.replace(".", " "))}）`, `problems.${i}.afterReplay.${k.replace(".", "~")}`, 2)).join("")}${text("最終再構成の指示", `problems.${i}.rewritePrompt`, 2)}${text("自己評価の問い", `problems.${i}.selfEvalQuestion`)}</div></details></section>`;
   const check = () => {
     const v = $("s-video"), L = KG.preflight(KG.normalizeProblemSet(D), v?.duration || null), stop = L.filter(x => x.stop);
     $("s-check").innerHTML = `<h3>実践前チェック</h3><p>${stop.length ? `<b>実践には、まだ使えません。</b>次の${stop.length}件が残っています。` : "<b>設定はそろっています。</b>実際の端末で、通して確認してください。"}</p>${L.length ? `<ul>${L.map(x => `<li class="${x.unset ? "" : "ng"}">${x.unset ? "未設定" : x.stop ? "誤り" : "注意"}：${esc(x.message)}</li>`).join("")}</ul>` : ""}`;

@@ -269,10 +269,11 @@
     if (L.video.src) video.useUrl(L.video.src); else video.useDemo(L.video.demoDeck);
     show("learn");
   };
-  /* 要素別支援の教材。設定に誤りがある教材と、研究用なのに準備が済んでいない教材は開かない */
+  /* 要素別支援の教材。設定に誤りがある教材と、生成AIを使う設定なのに準備が済んでいない教材は開かない。
+     模擬判定のときは、動画が未設定なら同梱のデモ用スライドで動かす */
   const openFlow = set => {
     KG.setupSource = KG.exportProblemSet(set); KG.log.detach();
-    const wrong = KG.demo ? KG.checkProblemSet(set).filter(x => x.structure) : KG.preflight(set).filter(x => x.stop);
+    const wrong = KG.flowApi() ? KG.preflight(set).filter(x => x.stop) : KG.checkProblemSet(set).filter(x => x.structure || (!KG.demo && set.videoSrc && x.unset));
     if (wrong.length) { wrong.forEach(x => console.warn(x.message)); show(staffMenu ? "setup" : "toc"); return toast(staffMenu ? "実践前チェックに、残っている項目があります。" : "この教材は準備中です。"); }
     KG.flowApp.start(set);
     show(KG.flowApp.state().S.stopped ? "done" : "learn");
@@ -313,7 +314,7 @@
   const bindMenu = () => {
     const menu = on => { $("menu").hidden = !on; $("menu-btn").setAttribute("aria-expanded", on); };
     $("staff").hidden = !staffMenu;
-    if (staffMenu) $("staff").insertAdjacentHTML("beforeend", `<button data-act="setup">教材設定と実践前チェック</button>`);
+    if (staffMenu) $("staff").insertAdjacentHTML("beforeend", `<button data-act="setup">教材設定と実践前チェック</button>${KG.demo ? "" : `<button data-act="demo">対話の分岐をテストする（デモ）</button>`}`);
     $("menu-btn").onclick = () => menu($("menu").hidden);
     document.addEventListener("keydown", e => { if (e.key === "Escape") menu(false); });
     document.addEventListener("click", async e => {
@@ -322,6 +323,7 @@
       if (!act) return;
       menu(false);
       if (act === "restart") { if (await KG.ask("最初から学習しますか。対話の内容は画面から消えます（学習ログには残ります）。", "最初から学習する")) KG.app.restart(); }
+      else if (act === "demo") location.href = location.pathname + "?demo=1#" + KG.catalog.items.find(x => x.flow)?.id;
       else show(act);
     });
   };

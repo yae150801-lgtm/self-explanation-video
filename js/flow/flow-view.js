@@ -47,9 +47,9 @@ window.KG = window.KG || {};
       $("question").hidden = !p;
       $("question").innerHTML = p ? `<p class="cond">${lines(p.problem)}</p>${p.shownStep ? `<p class="cond">ここまでの操作：${lines(p.shownStep)}</p>` : ""}<p>${lines(p.question)}</p>` : "";
       if (p) {
-        const h = m.history, last = h.map(x => x.who).lastIndexOf("ai");
+        const h = m.history;
         box.innerHTML = (h.length ? "" : `<p class="lead">正しく書こうとしなくてかまいません。今の考えを、自分の言葉で書いてみましょう。</p>`) +
-          h.map((x, i) => bubble(x, i === last && m.phase === "ask" && !m.pendingText)).join("") + (m.pendingText ? bubble({ who: "me", text: m.pendingText }) : "") +
+          h.map(x => bubble(x, x.id === m.cardId && m.phase === "ask" && !m.pendingText)).join("") + (m.pendingText ? bubble({ who: "me", text: m.pendingText }) : "") +
           (m.busy ? `<div class="msg ai"><span class="who">${esc(m.speaker)}</span><div class="txt wait">回答を読んでいます…</div></div>` : "") +
           (m.failed ? `<div class="msg ai fail" role="alert"><div class="txt">応答を受け取れませんでした。書いた内容は残っています。</div><div class="acts start"><button type="button" class="solid" data-f="retry">もう一度送る</button><button type="button" class="line" data-f="stop">途中で保存して終える</button></div></div>` : "") +
           (m.phase === "choose" ? options(Object.entries(KG.CHOICES), "choose", v => (v === "video" ? m.clipProblem(m.choiceClip) : "")) : "") +

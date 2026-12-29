@@ -6,7 +6,7 @@
  *
  * 記録 rec
  *   phase      idle まだ問いを出していない / ask 回答待ち / choose 学習方法の選択 / selfEval 自己評価 / done 終了 / stopped 授業終了
- *   elements   要素ごとの { state 生徒の達成状態, evidence 根拠, supplied AIが補ったか, supports 支援回数, metIn, revoked }
+ *   elements   要素ごとの { state 生徒の達成状態, evidence 根拠, supplied AIが補ったか, supports 支援回数, metIn 達成した回答, revoked 取り消しの回数, past 状態の履歴 }
  *              「AIが補った」と「生徒が説明した」は別の値で、得点には後者だけを使う
  *   first / latest / final   元の問いへの評価 { relevance, accuracy, completeness, reasoning }
  * ===================================================================== */
@@ -35,8 +35,8 @@ window.KG = window.KG || {};
   };
 
   const newRecord = p => ({
-    problem: p.id, phase: "idle", rewriting: false, lastQuestion: null, target: null,
-    elements: Object.fromEntries(p.elements.map(e => [e.id, { state: "missing", evidence: [], supplied: false, supports: 0, metIn: "", revoked: 0 }])),
+    problem: p.id, phase: "idle", rewriting: false, lastQuestion: null, target: null, supported: "",
+    elements: Object.fromEntries(p.elements.map(e => [e.id, { state: "missing", evidence: [], supplied: false, supports: 0, metIn: "", revoked: 0, past: [] }])),
     unknownStreak: 0, choiceShown: [], rewriteUsed: 0, answers: 0, history: [], handled: [], ai: 0, me: 0, recs: 0, supplements: 0,
     first: null, latest: null, final: null, reviewRequired: false, endReason: "", selfEval: null, stoppedFrom: "", resumeAt: null
   });
@@ -84,7 +84,7 @@ window.KG = window.KG || {};
       if (e && x.supports < p.supportsPerElement) {
         const diagnosis = !suppliedNow && type === "unknown" ? "A" : off ? "B" : x.state === "incorrect" || (e.kind === "reasoning" && R.latest.accuracy === 0) ? "C" : e.kind === "knowledge" ? "D" : "E";
         const stage = x.supports + 1, c = p.clips[e.clip];
-        let q = textOf(p, e.id, diagnosis + Math.min(stage, 2), text);
+        let key = diagnosis + Math.min(stage, 2), q = textOf(p, e.id, key, text); const own = q;
         if (e.kind === "reasoning" && stage === 1) {
           const from = new Set(e.requires.map(id => R.elements[id].metIn));
           if (suppliedNow && p.afterSupplement[suppliedNow]) q = p.afterSupplement[suppliedNow];
@@ -92,10 +92,10 @@ window.KG = window.KG || {};
         }
         if (turn?.accuracy === 1 && !off) lead.unshift(...newly.map(id => p.affirmations[id]).filter(Boolean));
         const recommend = stage >= RULES.clipFromStage ? { id: `${p.id}-V${++R.recs}`, element: e.id, clip: e.clip, label: c.label, focus: c.focus, startSec: c.startSec, endSec: c.endSec } : null;
-        x.supports = stage; R.target = e.id; R.phase = "ask";
+        const from = R.supported; x.supports = stage; R.target = R.supported = e.id; R.phase = "ask";
         const m = say(R, { kind: "support", lead: lead.join(""), text: lead.join("") + q, ...(recommend ? { recommend } : {}) });
-        R.lastQuestion = { id: m.id, text: q };
-        ev.push({ type: "support", messageId: m.id, element: e.id, diagnosis, stage, count: x.supports, afterSupplement: suppliedNow });
+        R.lastQuestion = { id: m.id, text: q, key: q === own ? `${e.id}.${key}` : "" };
+        ev.push({ type: "support", messageId: m.id, from, element: e.id, diagnosis, stage, count: x.supports, afterSupplement: suppliedNow });
         if (recommend) ev.push({ type: "recommend", recId: recommend.id, element: e.id, clip: e.clip, startSec: c.startSec, endSec: c.endSec });
         return { message: m, phrase: { target: e.id, goal: e.goal, diagnosis, stage, template: q } };
       }
@@ -140,6 +140,7 @@ window.KG = window.KG || {};
           const again = e.requires.some(id => lost.includes(id)); // 根拠にしていた要素が取り消された
           if (n.state === "met" || n.state === "incorrect" || again) { x.state = n.state; x.evidence = n.evidence; }
           else if (n.state === "partial" ? was !== "met" : was === "missing") { x.state = n.state; if (n.evidence.length) x.evidence = n.evidence; } // 省略されただけでは、前の達成を消さない
+          if (x.state !== was) x.past.push({ answerId: answer.id, from: was, to: x.state });
           if (x.state === "met" && was !== "met") { x.metIn = answer.id; if (e.kind === "knowledge") newly.push(e.id); }
           if (was === "met" && x.state !== "met") {
             x.revoked++; x.metIn = ""; lost.push(e.id);
@@ -152,7 +153,7 @@ window.KG = window.KG || {};
       if (R.answers === 1) R.first = copy(R.latest);
       R.unknownStreak = unknown ? R.unknownStreak + 1 : 0;
       R.reviewRequired ||= j.reviewRequired;
-      ev.unshift({ type: "judged", answerId: answer.id, replyTo: asked, answerType: j.answerType, turn: j.turn, original: copy(R.latest), elements: Object.fromEntries(Object.entries(R.elements).map(([k, x]) => [k, { state: x.state, supplied: x.supplied, evidence: x.evidence }])), reviewRequired: j.reviewRequired, unknownStreak: R.unknownStreak });
+      ev.unshift({ type: "judged", answerId: answer.id, replyTo: asked, answerType: j.answerType, turn: j.turn, original: copy(R.latest), elements: Object.fromEntries(Object.entries(R.elements).map(([k, x]) => [k, { state: x.state, supplied: x.supplied, supports: x.supports, evidence: x.evidence }])), reviewRequired: j.reviewRequired, unknownStreak: R.unknownStreak });
 
       if (!unknown && achieved(R.latest)) {
         end(R, ev, R.rewriting ? "rewritten" : R.answers === 1 ? "first" : "supported");
@@ -182,6 +183,13 @@ window.KG = window.KG || {};
       if (choice === "model") { showModel(p, R, ev, "model_chosen"); return { rec: R, events: ev }; }
       return { rec: R, events: ev, replay: p.elements.find(e => e.id === R.target).clip }; // 動画を見て、直前の問いに答え直す
     },
+    /* 再視聴のあと、直前の問いをもう一度示す。問い、回数、達成状況は変えない */
+    reask(p, rec, failed = false) {
+      const Q = rec.lastQuestion, text = failed ? `動画を再生できませんでした。動画を見ずに、もう一度考えてみましょう。\n${Q?.text}` : p.afterReplay[Q?.key] || `動画で確認したことを踏まえて、もう一度考えてみましょう。\n${Q?.text}`;
+      if (rec.phase !== "ask" || rec.history[rec.history.length - 1]?.text === text) return { rec, events: [], ignored: true };
+      const R = copy(rec); say(R, { kind: "reask", text });
+      return { rec: R, events: [] };
+    },
     selfEval(rec, value) {
       if (rec.phase !== "selfEval" || !KG.SELF_EVAL.includes(value)) return { rec, events: [], ignored: true };
       const R = copy(rec); R.selfEval = value; R.phase = "done";
@@ -204,7 +212,7 @@ window.KG = window.KG || {};
     /* 生成AIが書いた支援文に差し替える（問いの部分だけ。補った文は変えない） */
     rephrase(rec, messageId, text) {
       const R = copy(rec), m = R.history.find(x => x.id === messageId);
-      m.text = (m.lead || "") + text; if (R.lastQuestion.id === messageId) R.lastQuestion.text = text;
+      m.text = (m.lead || "") + text; if (R.lastQuestion.id === messageId) Object.assign(R.lastQuestion, { text, key: "" });
       return R;
     }
   };

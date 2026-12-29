@@ -1,11 +1,11 @@
 {
   "schema": 3,
   "id": "sine-01",
-  "version": "1.0",
+  "version": "1.1",
   "subject": "数学Ⅰ",
   "unit": "図形と計量",
   "topic": "M1-2-04",
-  "title": "正弦定理の利用（要素別支援）",
+  "title": "正弦定理の利用",
   "description": "2つの角と1つの辺から、残りの辺の長さを求めます。",
   "videoSrc": null,
   "options": { "allowForwardSeek": true, "resumeDelaySec": 3 },
@@ -13,7 +13,7 @@
   "problems": [
     {
       "id": "sine-01",
-      "version": "1.0",
+      "version": "1.1",
       "stopSec": null,
       "problem": "△ABCで A=45°、B=75°、c=6 のとき、辺aの長さを求めよ。",
       "shownStep": "C=180°−(45°+75°)=60°",
@@ -33,13 +33,14 @@
       "unknownStreakThreshold": 3,
       "finalRewriteLimit": 1,
       "successReply": "その通りです。辺cとその対角Cの組がそろうので、正弦定理で辺aを求められますね。",
-      "rewritePrompt": "ここまで考えたことを踏まえて、なぜ最初に角Cを求めたのか、自分の言葉でまとめて説明してください。",
+      "rewritePrompt": "では、ここまで考えたことを踏まえて、なぜ最初に角Cを求めたのか、自分の言葉でまとめて説明してみましょう。",
       "selfEvalQuestion": "なぜ角Cを求める必要があったのか、理解できましたか？",
       "supplements": {
         "E1": "ここでは正弦定理を使います。",
-        "E2": "長さがわかっている辺cと、その対角Cを一組として使います。"
+        "E2": "正弦定理では、辺とその対角の組を利用します。今回は辺cの長さがわかっているので、その対角である角Cとの組を利用できます。"
       },
-      "afterSupplement": { "E2": "この組がそろうと、正弦定理を使って何ができるようになりますか？" },
+      "afterSupplement": { "E2": "では、辺cと角Cの組がそろうことで、正弦定理を使って何ができるようになりますか？" },
+      "afterReplay": { "E2.D2": "動画で確認したことを踏まえて、辺cとどのような位置関係にある角が必要か考えてみましょう。" },
       "afterFragments": "ここまでの内容を使って、なぜ角Cを求めたのか説明してください。",
       "affirmations": { "E1": "正弦定理に着目できていますね。", "E2": "辺cと角Cの組に着目できていますね。" },
       "supports": {
@@ -111,9 +112,18 @@
           { "text": "向かい合う辺と角を使う定理だから", "turn": [1, 1], "original": [1, 1], "states": { "R1": "partial" } },
           { "text": "辺cと角Cの組がそろう", "turn": [1, 1], "original": [1, 1], "states": { "E2": "met", "R1": "partial" } },
           { "text": "内角の和が180度だから", "type": "off_topic", "turn": [0, 1], "original": [0, 1], "states": {} },
-          { "text": "わかりません", "type": "unknown", "turn": [0, null], "original": [0, null], "states": {} }
+          { "text": "わかりません", "type": "unknown", "turn": [0, null], "original": [0, null], "states": {} },
+          { "text": "正弦定理を使うためです。", "turn": [1, 1], "original": [1, 1], "states": { "E1": "met", "R1": "partial" }, "quotes": { "E1": "正弦定理", "R1": "使うため" } },
+          { "text": "辺の長さと角度です。", "turn": [1, 1], "original": [1, 1], "states": {} },
+          { "text": "向かい側にある角Cです。", "turn": [1, 1], "original": [1, 1], "states": { "E2": "met" } },
+          { "text": "辺cと角Cの組がそろうからです。", "turn": [1, 1], "original": [1, 1], "states": { "E2": "met", "R1": "partial" } },
+          { "text": "辺cの長さがわかっているので、その対角Cを求めることで正弦定理が使えるからです。", "turn": [1, 1], "original": [1, 1], "states": { "E1": "met", "E2": "met", "R1": "met" } },
+          { "text": "正弦定理を使います。辺cの長さがわかっていて、その対角は角Cです。", "turn": [1, 1], "original": [1, 1], "states": { "E1": "met", "E2": "met" } },
+          { "text": "正弦定理を使うために、長さがわかっている辺cとその向かい側の角Cの組が必要だからです。", "turn": [1, 1], "original": [1, 1], "states": { "E1": "met", "E2": "met", "R1": "met" } }
         ],
-        "context": { "E2": "角C、対角、向かい", "E1": "正弦" },
+        "context": { "E2": "角C、対角、向かい、Cです、Cの", "E1": "正弦" },
+        "contextWrong": { "E2": "角A、角B、Aです、Bです、隣" },
+        "contextNear": { "E1": "定理、公式、辺、角", "E2": "辺、角、長さ、組", "R1": "辺a、比、式、sin、組" },
         "rules": {
           "purposeKeywords": "辺aを求め、aを求め、aの長さ、辺aの長さ",
           "expectations": [

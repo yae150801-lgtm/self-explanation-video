@@ -15,7 +15,7 @@ window.KG = window.KG || {};
     play() {} pause() {} seek() {} destroy() {}
   }
 
-  const judge = () => (KG.demo ? KG.judges.demo : KG.judges.api);
+  const judge = () => (KG.flowApi() ? KG.judges.api : KG.judges.demo);
   const fresh = () => ({ lesson: set.id, rev: KG.hash(KG.exportProblemSet(set)), kind: "flow", session: log.newSession(), active: null, pts: {}, replay: null, pending: null, skipped: [], frontier: 0, time: 0, draft: "", complete: false, stopped: false, plays: 0 });
   const rec = id => (S.pts[id] ||= flow.newRecord(P(id)));
   const P = id => set.problems.find(p => p.id === id);
@@ -38,7 +38,7 @@ window.KG = window.KG || {};
     const p = active(), r = p && rec(p.id), target = p?.elements.find(e => e.id === r.target);
     view.render({
       active: p, no: set.problems.indexOf(p) + 1, count: set.problems.length, phase: r?.phase, history: r?.history || [], speaker: judge().speaker, stick,
-      busy, failed: !!S.pending && !busy, pendingText: S.pending?.text || "", replaying: !!S.replay, skipped: S.skipped, clipProblem, choiceClip: target?.clip, paused: video.paused,
+      busy, failed: !!S.pending && !busy, pendingText: S.pending?.text || "", replaying: !!S.replay, skipped: S.skipped, cardId: r?.lastQuestion?.id, clipProblem, choiceClip: target?.clip, paused: video.paused,
       goLabel: hasVideo() ? "続きを見る" : next() ? "次の問いへ" : "学習を終える", idleText: S.complete ? "学習は完了しています。動画は自由に見直せます。" : gate() || !hasVideo() ? "動画を視聴しましょう。途中で考える問題が表示されます。" : "動画の続きを視聴しましょう。"
     });
     KG.demoView?.render(state());
@@ -73,7 +73,7 @@ window.KG = window.KG || {};
     if (!p || !a || busy) return;
     busy = true; save(); render();
     const R = rec(p.id), turns = [...R.history.filter(m => m.who === "me").map(m => ({ id: m.id, text: m.text })), { id: a.id, text: a.text }], question = R.lastQuestion.text;
-    let out, info = { model: "button", question, sec: a.sec };
+    let out, info = { model: a.unknown === "typed" ? "unknown-text" : "button", question, sec: a.sec };
     try {
       let j = a.unknown ? KG.unknownJudgement(p, a) : null;
       if (!j) { const r = await judge().judge(KG.judgeRequest(set, p, R, a), set); j = r?.judgement; info.model = String(r?.model || "unknown").slice(0, 80); }
@@ -86,7 +86,7 @@ window.KG = window.KG || {};
     }
     if (mine !== run) return;
     /* 支援文だけを生成AIに書かせる設定。失敗したら定型文のまま */
-    if (out.phrase && out.message && !KG.demo && KG.config.flow.responder === "api") {
+    if (out.phrase && out.message && KG.flowApi() && KG.config.flow.responder === "api") {
       try {
         const r = await KG.judges.api.phrase({ kind: out.phrase.success ? "success" : "support", ...out.phrase, problem: { question: p.question, goal: out.phrase.goal }, answer: a.text });
         out.rec = flow.rephrase(out.rec, out.message.id, KG.checkPhrase(r, out.phrase.success ? "success" : "support")); info.source = "api";
@@ -95,7 +95,7 @@ window.KG = window.KG || {};
       info.phrased = out.message.id;
     }
     busy = false; S.pending = null;
-    if (info.model !== "button") log.setMeta({ model: info.model });
+    if (!a.unknown) log.setMeta({ model: info.model });
     const before = R.history.filter(m => m.recommend).pop()?.recommend.id;
     if (before && R.lastQuestion.id === R.history.filter(m => m.recommend).pop().id && !S.chose?.[before]) choice(before, "answered", p.id);
     commit(p.id, out, info);
@@ -106,7 +106,7 @@ window.KG = window.KG || {};
   const submit = (text, unknown = false) => {
     const p = waiting();
     if (!p || busy || S.pending || S.replay || rec(p.id).phase !== "ask" || !text.trim()) return;
-    S.pending = { id: flow.nextAnswerId(rec(p.id)), text, unknown, sec: Math.round((Date.now() - (S.askedAt || Date.now())) / 100) / 10 };
+    S.pending = { id: flow.nextAnswerId(rec(p.id)), text, unknown: unknown ? "button" : KG.isUnknown(text) ? "typed" : false, sec: Math.round((Date.now() - (S.askedAt || Date.now())) / 100) / 10 };
     if (!unknown) view.draft = "";
     return send();
   };
@@ -126,7 +126,7 @@ window.KG = window.KG || {};
   };
   const gateBefore = t => gate() && stopOf(gate()) < t;
   /* 返事を読む間をおいて再開する。自動再生できない環境では「続きを見る」が残る */
-  const resumeSoon = () => { clearTimeout(autoGo); const mine = run; if (hasVideo() && !S.broken) autoGo = setTimeout(() => { if (mine === run && S && !$("learn").hidden && video.paused && active() && ended(S.active) && !S.stopped) go(); }, set.options.resumeDelaySec * 1000); };
+  const resumeSoon = (delay = set.options.resumeDelaySec) => { clearTimeout(autoGo); const mine = run; if (hasVideo() && !S.broken) autoGo = setTimeout(() => { if (mine === run && S && !$("learn").hidden && video.paused && active() && ended(S.active) && !S.stopped) go(); }, delay * 1000); };
 
   /* ---------- 区間の再視聴（本編の位置と停止点の判定を固定する） ---------- */
   const startReplay = (clipId, recId = "") => {
@@ -141,12 +141,13 @@ window.KG = window.KG || {};
     save(); render(); paint();
     if (innerWidth < 900) video.show();
   };
-  /* 完了、途中終了、読込失敗のどれでも、直前の問いに戻す。履歴、入力中の文、回数は変えない */
-  const endReplay = result => {
+  /* 完了、途中終了、読込失敗のどれでも、直前の問いを示し直して戻す。履歴、入力中の文、回数は変えない */
+  const endReplay = (result, reask = true) => {
     const r = S.replay; if (!r) return;
     video.pause();
     log.add("replay_end", { point: S.active, playId: r.playId, recId: r.recId, clip: r.clip, result, watchedSec: Math.round((watch ? watch.sum : r.watchedSec) * 10) / 10, endedAtSec: Math.round(video.time * 10) / 10 }, "end:" + r.playId);
     S.replay = null; watch = null;
+    if (reask && active()) { const q = flow.reask(active(), rec(S.active), result === "failed"); if (!q.ignored) commit(S.active, q); S.askedAt = Date.now(); }
     video.jump(r.back); video.exitFull();
     save(); render(); paint(); view.focusInput();
   };
@@ -205,7 +206,7 @@ window.KG = window.KG || {};
   /* 授業終了。いつでも優先し、途中の問題は未完了として保存する */
   const stopClass = async () => {
     if (!S || S.complete || !await KG.ask("ここまでの内容を保存して、学習を終えますか。途中の問いは、未完了として残ります。", "終える")) return;
-    if (S.replay) endReplay("aborted");
+    if (S.replay) endReplay("aborted", false);
     run++; busy = false; clearTimeout(autoGo); video.stop();
     for (const p of set.problems) if (S.pts[p.id]) commit(p.id, flow.stop(rec(p.id)));
     S.stopped = true; log.add("class_end"); log.setMeta({ endedAt: KG.stamp() });
@@ -226,7 +227,7 @@ window.KG = window.KG || {};
       commit(p.id, r); S.askedAt = Date.now(); save(); render(); paint();
       if (r.replay) startReplay(r.replay); else view.focusInput();
     },
-    selfEval(v) { const p = active(), r = flow.selfEval(rec(p.id), v); if (r.ignored) return; commit(p.id, r); save(); render(); paint(); resumeSoon(); }
+    selfEval(v) { const p = active(), r = flow.selfEval(rec(p.id), v); if (r.ignored) return; commit(p.id, r); save(); render(); paint(); resumeSoon(0); }
   };
 
   const mount = () => {
@@ -237,7 +238,7 @@ window.KG = window.KG || {};
     video.usePlayer(new NoVideo($("host")));
   };
   /* デモで使う映像: "deck" 同梱のスライド / "none" 動画未設定のまま / "own" 設定した動画 */
-  const forDemo = raw => { const want = store.get("flow.video", "deck"); return want === "deck" && !raw.videoSrc && !localFile ? KG.demoProblemSet(raw) || raw : raw; };
+  const forDemo = raw => { const want = KG.demo ? store.get("flow.video", "deck") : "deck"; return want === "deck" && !raw.videoSrc && !localFile ? KG.demoProblemSet(raw) || raw : raw; };
 
   const videoLabel = () => (localFile && KG.demo ? "手元の動画" : set.videoSrc ? "設定した動画" : set.video.demoDeck ? "デモ用スライド" : "動画未設定");
 
@@ -245,7 +246,7 @@ window.KG = window.KG || {};
     hooks, get open() { return !!S; }, get point() { return S?.active || ""; }, render, paint, save, stopClass, state,
     /* raw: KG.normalizeProblemSet を通した設定 */
     start(raw) {
-      set = KG.demo ? forDemo(raw) : raw; KG.lesson = set; run++; busy = false; watch = null; autoGo = 0;
+      set = KG.flowApi() ? raw : forDemo(raw); KG.lesson = set; run++; busy = false; watch = null; autoGo = 0;
       const old = store.get("state." + set.id), rev = KG.hash(KG.exportProblemSet(set));
       const usable = old?.kind === "flow" && old.rev === rev; // 設定が変わっていたら最初から
       S = null; S = usable ? { ...fresh(), ...old } : fresh();
@@ -254,7 +255,7 @@ window.KG = window.KG || {};
       view.bind(handlers, judge().notice); view.draft = S.draft || "";
       video.setHooks(hooks); mount(); save();
     },
-    close() { if (!S) return; clearTimeout(autoGo); if (S.replay) endReplay("interrupted"); video.stop(); save(); run++; busy = false; video.close(); S = null; log.close(); $("dontknow").hidden = true; $("composer").classList.remove("idle", "fold"); KG.demoView?.render(null); },
+    close() { if (!S) return; clearTimeout(autoGo); if (S.replay) endReplay("interrupted", false); video.stop(); save(); run++; busy = false; video.close(); S = null; log.close(); $("dontknow").hidden = true; $("composer").classList.remove("idle", "fold"); KG.demoView?.render(null); },
     restart() { run++; busy = false; clearTimeout(autoGo); watch = null; video.pause(); S = fresh(); view.draft = ""; log.begin(S.session, set, { judge: judge().name, video: videoLabel() }); video.jump(0); save(); render(); paint(); },
     /* デモ操作から使う */
     trigger() { const p = next(); if (!p) return toast("すべての問いが終わっています。「最初から」で、もう一度試せます。"); if (S.replay) endReplay("aborted"); if (stopOf(p) < Infinity) { video.pause(); video.jump(stopOf(p)); } else ask(p); if (S.active !== p.id) ask(p); },
