@@ -28,7 +28,7 @@
 
   /* 停止と問い */
   await open();
-  t("デモであることと、判定がデモであることを表示する", !$("demo-tag").hidden && $("ai-notice").textContent.includes("デモ判定") && !$("demo").hidden);
+  t("デモであることと、判定がデモであることを表示する", !$("demo-tag").hidden && $("ai-notice").textContent.includes("模擬応答") && !$("demo").hidden);
   $("seek").value = 100; $("seek").dispatchEvent(new W.Event("input")); $("seek").dispatchEvent(new W.Event("change")); await wait(200);
   t("停止点を越えて先へ進めない", K.video.time <= 38.05, K.video.time);
   await open(); K.video.jump(36.8); K.video.play();
@@ -50,18 +50,18 @@
   await send("辺と角");
   t("T09 2回目の支援に、着眼点、区間名、時刻、2つのボタンが付く", ["着目", "辺とその対角の関係", "00:14～00:25"].every(x => q(".rcard").textContent.includes(x)) && btn(".rcard button", "該当箇所を再視聴する") && btn(".rcard button", "再視聴せずに回答する"));
   t("T09 推薦しただけでは、動画を巻き戻さない", Math.abs(K.video.time - 38) < 0.1 && K.video.paused);
-  const same = JSON.stringify([rec().elements, rec().lastQuestion, rec().history]); type("書きかけの文");
-  const back = () => JSON.stringify([rec().elements, rec().lastQuestion, rec().history]) === same && $("answer").value === "書きかけの文" && Math.abs(K.video.time - 38) < 0.1 && K.video.paused && $("review-tag").hidden && !$("answer").disabled;
+  const kept = () => JSON.stringify([rec().elements, rec().lastQuestion, rec().target, rec().answers, rec().history.filter(m => m.kind !== "reask")]), same = kept(), asked = () => last().startsWith("動画で確認したことを踏まえて、辺cとどのような位置関係"); type("書きかけの文");
+  const back = () => kept() === same && $("answer").value === "書きかけの文" && Math.abs(K.video.time - 38) < 0.1 && K.video.paused && $("review-tag").hidden && !$("answer").disabled;
   const watch = async () => { btn(".rcard button", "該当箇所を再視聴する").click(); return until(() => !$("review-tag").hidden && !K.video.paused); };
   await watch(); await wait(700);
   t("T09 再視聴中は送信できず、停止点の判定も働かない", $("send").disabled && K.video.time >= 14 && K.video.time < 16);
   K.video.jump(23.8); await until(() => $("review-tag").hidden, 5000);
-  t("T09 完視聴：区間の終わりで止まり、直前の問いに戻る", back() && ev("replay_end").pop().result === "completed");
+  t("T09 完視聴：区間の終わりで止まり、直前の問いを示し直して戻る", back() && asked() && ev("replay_end").pop().result === "completed");
   const sec = ev("replay_end").pop().watchedSec; t("T09 実再生時間に、飛ばした幅を含めない", sec > 1 && sec < 4, sec);
   await watch(); await wait(400); $("review-end").click(); await wait(150);
-  t("T09 途中終了：直前の問いに戻る", back() && ev("replay_end").pop().result === "aborted");
+  t("T09 途中終了：直前の問いを示し直して戻る（同じ文を重ねない）", back() && asked() && rec().history.filter(m => m.kind === "reask").length === 1 && ev("replay_end").pop().result === "aborted");
   await watch(); K.flowApp.failReplay(); await wait(100);
-  t("T09 読込失敗：直前の問いに戻る", back() && ev("replay_end").pop().result === "failed");
+  t("T09 読込失敗：直前の問いに戻る", back() && last().includes("再生できませんでした") && last().includes("どのような位置関係") && ev("replay_end").pop().result === "failed");
   btn(".rcard button", "再視聴せずに回答する").click(); await wait(100);
   t("T09 辞退：選択を記録し、直前の問いのまま", back() && ev("rec_choice").pop().choice === "skip" && !btn(".rcard button", "再視聴せずに"));
   t("T09 再視聴しても支援回数は変わらない", sup("E2") === 2 && rec().answers === 2);
@@ -93,7 +93,7 @@
   /* T06 3択の3経路 */
   for (const [label, check] of [
     ["もう少し考える", () => rec().elements.E1.supplied && sup("E2") === 1 && last().startsWith("ここでは正弦定理を使います。")],
-    ["動画をもう一度見る", async () => { const on = !$("review-tag").hidden; $("review-end").click(); await wait(150); return on && $("review-tag").hidden && sup("E1") === 2 && rec().phase === "ask" && rec().unknownStreak === 0 && !$("answer").disabled; }],
+    ["動画をもう一度見る", async () => { const on = !$("review-tag").hidden; $("review-end").click(); await wait(150); return on && $("review-tag").hidden && sup("E1") === 2 && last().includes("どの定理が使えそうですか") && rec().phase === "ask" && rec().unknownStreak === 0 && !$("answer").disabled; }],
     ["解説を確認する", () => q(".model") && qa("#history .choices button").length === 3 && $("answer").disabled && rec().endReason === "model_chosen"]
   ]) {
     await open(); await stopAt(); await unknown(); await unknown(); await unknown();
@@ -131,7 +131,7 @@
   t("支援の対象、診断、段階、累積回数が残る", U2.filter(r => r["種類"] === "支援").map(r => r["対象の要素"] + r["段階"] + r["その要素の累積支援回数"]).join() === "R111,R122" && U2.some(r => r["種類"] === "最終再構成"), U2.map(r => r["種類"]));
   const vr = V2.filter(r => r["種類"] === "推薦した区間"); t("推薦を選ばずに回答したことと、再回答のIDが残る", vr.length === 1 && vr[0]["選択"] === "選ばずに回答した" && vr[0]["再回答ID"] === "S3" && vr[0]["区間ID"] === "use", vr);
   const J = JSON.parse(K.flowLog.json()), se = J.sessions[J.sessions.length - 1];
-  t("JSONに全履歴と、版、判定方法、教材設定が残る", se.criteria === "1.0" && se.prompt === "judge-1.0" && se.judge === "demo" && se.mode === "demo" && se.events.length === rows().length && J.sets[se.setHash].problems[0].question.includes("角C"));
+  t("JSONに全履歴と、版、判定方法、教材設定が残る", T2[0]["E2_それまでの支援回数"] === "0" && P2["支援対象の推移"] === "R1→R1" && P2["E1_状態の履歴"] === "S1 達成" && U2.some(r => r["前の支援対象"] === "R1") && P2["推薦への選択"] === "選ばずに回答した1" && se.criteria === "1.0" && se.prompt === "judge-1.0" && se.judge === "demo" && se.mode === "demo" && se.events.length === rows().length && J.sets[se.setHash].problems[0].question.includes("角C"));
   t("できごとのIDが重複しない", new Set(se.events.map(e => e.eid)).size === se.events.length);
   K.app.show("logs"); t("ログ画面で、デモのデータと分かり、自動で集まらないと知らせる", $("flow-logs").textContent.includes("デモのデータ") && $("flow-logs").textContent.includes("自動で集まりません"));
   /* 共用端末 */
@@ -148,19 +148,37 @@
 
   /* 以前の教材との切り替え */
   const oldRows = () => K.log.sessions().reduce((a, s) => a + s.rows.length, 0);
-  W.location.hash = "sine-law-01"; await until(() => $("h-title").textContent === "正弦定理の利用" && !$("learn").hidden); await wait(200);
+  W.location.hash = "sine-law-01"; await until(() => !K.flowApp.open && K.lesson.schema === 2 && !$("learn").hidden); await wait(200);
   t("以前の教材は、以前の方式のまま開く", $("dontknow").hidden && $("demo").hidden && K.lesson.schema === 2 && $("ai-notice").textContent.includes("模擬"));
   K.video.jump(37.5); K.video.play(); await until(() => !$("question").hidden); type("正弦定理を使うため"); $("send").click(); await until(() => qa("#history .msg.ai").length === 1 && !q(".wait"));
   t("以前の教材の問い返しが、これまでどおり働く", last().includes("どのような情報がそろいますか"), last());
   const n1 = oldRows(); W.location.hash = "sine-01"; await until(() => K.flowApp.open); await stopAt(); $("back").click(); await wait(100); const n2 = oldRows();
   t("新しい教材の操作が、以前の教材のログに混ざらない", n1 === n2 && n1 > 3, [n1, n2]);
 
-  /* 研究用の画面 */
-  f.src = "about:blank"; await wait(120); wipe(); await load("", "#sine-01", () => !$("toc").hidden && $("toast").textContent);
-  t("準備が済んでいない教材は、学習者には開かず、目次にも出さない", !K.flowApp.open && $("toast").textContent.includes("準備中") && !$("toc").textContent.includes("要素別支援"));
+  /* 通常の画面（目次から開き、模擬判定で動く） */
+  f.src = "about:blank"; await wait(120); wipe(); await load("", "", () => q("#toc a[href='#sine-01']"));
+  t("目次の「正弦定理の利用」は、要素別支援の教材を開く（以前の教材は並べて出さない）", qa("#toc li a").filter(x => x.textContent.includes("正弦定理の利用")).map(x => x.getAttribute("href")).join() === "#sine-01");
+  q("#toc a[href='#sine-01']").click(); await until(() => K.flowApp.open && !$("learn").hidden); await wait(200);
+  t("通常の画面では、デモ操作を出さず、模擬応答と示す", $("demo").hidden && $("demo-tag").hidden && $("ai-notice").textContent.includes("模擬応答") && !/デモ操作|教材設定/.test(W.document.documentElement.innerHTML));
+  K.video.jump(37.5); K.video.play(); await until(() => !$("question").hidden);
+  const saw = []; for (const s of ["正弦定理を使うためです。", "辺の長さと角度です。", "向かい側にある角Cです。", "辺cと角Cの組がそろうからです。"]) { await send(s); saw.push(`${rec().target}${sup(rec().target)}${q(".rcard") ? "動画" : ""}${q(".model") ? "解説" : ""}`); }
+  t("期待する対話：E2の1回目 → E2の2回目と推薦 → R1の1回目 → R1の2回目と推薦（3回答で終わらない）", saw.join() === "E21,E22動画,R11,R12動画", saw);
+  await send("辺cの長さがわかっているので、その対角Cを求めることで正弦定理が使えるからです。");
+  t("期待する対話：5回答目で達成し、肯定して、自己評価なしで動画を再開する", rec().phase === "done" && last().startsWith("その通りです") && !q(".choices") && await until(() => !K.video.paused && K.video.time > 38.3), last());
+  t("模擬判定の記録は、研究用と区別できる", parse(K.flowLog.problemsCsv())[0]["データの種別"] === "試用（模擬判定）" && parse(K.flowLog.problemsCsv())[0]["判定"] === "模擬判定" && parse(K.flowLog.problemsCsv())[0]["回答数"] === "5");
+  await K.app.restart(); K.video.jump(37.5); K.video.play(); await until(() => !$("question").hidden);
+  await send("わからない"); await send("分かりません"); await send("わかんない");
+  t("手で書いた「わからない」も、3回続くと選択肢を出す", qa("#history .choices button").length === 3 && ev("judged").every(r => r.answerType === "unknown" && r.model === "unknown-text"));
+  btn("#history .choices button", "解説を確認する").click(); await wait(150);
+  const paused = K.video.paused, evals = qa("#history .choices button").map(b => b.textContent).join(); btn("#history .choices button", "自分で説明できる").click();
+  t("模範解答のあとは、自己評価を選ぶまで動画を再開しない", paused && evals === "自分で説明できる,理解できたが、自分で説明するのは難しい,まだ理解できていない" && await until(() => !K.video.paused, 2000) && ev("self_eval").pop().value === "自分で説明できる");
+
+  /* 生成AIを使う設定の画面 */
+  f.src = "about:blank"; await wait(120); wipe(); await load("", "", () => q("#toc a")); K.config.flow.judge = "api"; W.location.hash = "sine-01"; await until(() => $("toast").textContent);
+  t("生成AIを使う設定で準備が済んでいなければ、教材を開かない", !K.flowApp.open && $("toast").textContent.includes("準備中"));
   await load("", "", () => q("#toc a")); // 生成AIと動画を模したものに差し替えて、研究用の画面を動かす
   const ready = JSON.parse(JSON.stringify(raw)), sent = [], real = W.fetch.bind(W); Object.assign(ready, { videoSrc: "video/stub.mp4", chapters: raw.demo.chapters }); ready.problems[0].stopSec = 38; for (const [k, [a, b]] of Object.entries(raw.demo.problems["sine-01"].clips)) Object.assign(ready.problems[0].clips[k], { startSec: a, endSec: b });
-  let reply = null, phrase = null; K.config.flow.endpoint = "https://example.invalid/judge";
+  let reply = null, phrase = null; K.config.flow.judge = "api"; K.config.flow.endpoint = "https://example.invalid/judge";
   W.fetch = (u, o) => { const body = x => Promise.resolve(new W.Response(JSON.stringify(x))); if (String(u).endsWith("problems/sine-01.json")) return body(ready); if (String(u).includes("example.invalid")) { const r = JSON.parse(o.body); sent.push(r); return r.task === "judge" ? body(reply(r)) : phrase ? body(phrase) : Promise.reject(new Error("x")); } return real(u, o); };
   K.VideoPlayer = class extends K.DemoPlayer { constructor(h) { super(h, K.demoDecks["sine-law"]); this.kind = "video"; } };
   W.location.hash = "sine-01"; await until(() => K.flowApp.open);
@@ -171,7 +189,7 @@
   t("実APIの接続口も、デモと同じ遷移の規則を使う", sup("E2") === 1 && last().includes("どんな情報が必要でしょうか？") && K.flowLog.sessions().slice(-1)[0].meta.judge === "api" && K.flowLog.sessions().slice(-1)[0].meta.model === "test-model" && K.flowLog.sessions().slice(-1)[0].meta.mode === "research");
   t("サーバーに、学習者ID、セッションID、支援回数を送らない", sent.length === 1 && !JSON.stringify(sent).includes(K.log.learner) && !JSON.stringify(sent).includes(K.flowLog.current) && !/supports|endSec/.test(JSON.stringify(sent)));
   await unknown(); t("「わかりません」ボタンは、AIに送らずに処理する", sent.length === 1 && sup("E2") === 2);
-  K.config.flow.responder = "api"; await send("辺と角"); t("支援文の生成に失敗したら、定型文を使って記録する", last().includes("この組がそろうと") && ev("turn").pop().source === "fallback", ev("turn").pop());
+  K.config.flow.responder = "api"; await send("辺と角"); t("支援文の生成に失敗したら、定型文を使って記録する", last().includes("組がそろうことで") && ev("turn").pop().source === "fallback", ev("turn").pop());
   phrase = { text: "<img src=x onerror=alert(1)>どうつながりますか？" }; await send("辺と角");
   t("生成された文を、HTMLとして実行しない", !q("#history img") && last().includes("<img") && ev("turn").pop().source === "api" && rec().lastQuestion.text === phrase.text, last());
   K.config.flow.responder = "template"; reply = () => ({ judgement: { answerType: "answer", nextAction: "finish" } }); type("x"); $("send").click(); await until(() => q(".fail"));

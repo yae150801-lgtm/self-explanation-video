@@ -17,7 +17,7 @@ window.KG = window.KG || {};
   const copy = o => JSON.parse(JSON.stringify(o));
 
   /* 判定基準、指示文、進め方の版。基準や規則を変えたら、ここも変える（ログに残る） */
-  KG.FLOW_VERSION = { app: "4.0", criteria: "1.0", prompt: "judge-1.0", rules: "1.0" };
+  KG.FLOW_VERSION = { app: "4.1", criteria: "1.0", prompt: "judge-1.0", rules: "1.1" };
 
   const problem = raw => ({
     id: s(raw.id), version: s(raw.version, "1.0"), stopSec: sec(raw.stopSec),
@@ -27,7 +27,7 @@ window.KG = window.KG || {};
     modelAnswer: s(raw.modelAnswer),
     supportsPerElement: int(raw.supportsPerElement, 2, 1), unknownStreakThreshold: int(raw.unknownStreakThreshold, 3, 1), finalRewriteLimit: int(raw.finalRewriteLimit, 1),
     successReply: s(raw.successReply), rewritePrompt: s(raw.rewritePrompt), selfEvalQuestion: s(raw.selfEvalQuestion),
-    supplements: obj(raw.supplements), afterSupplement: obj(raw.afterSupplement), afterFragments: s(raw.afterFragments), affirmations: obj(raw.affirmations), supports: obj(raw.supports)
+    supplements: obj(raw.supplements), afterSupplement: obj(raw.afterSupplement), afterReplay: obj(raw.afterReplay), afterFragments: s(raw.afterFragments), affirmations: obj(raw.affirmations), supports: obj(raw.supports)
   });
 
   KG.normalizeProblemSet = raw => {
@@ -87,10 +87,12 @@ window.KG = window.KG || {};
   };
   KG.supportEntry = (p, id, key) => p.supports[id]?.[key] || p.supports["*"]?.[key] || null;
 
-  /* 実践前チェック。1件でも残っていれば、研究用の画面では教材を開かない */
+  /* 生成AIで判定する設定か。違えば、通常の画面も模擬判定で動く */
+  KG.flowApi = () => !KG.demo && KG.config.flow.judge === "api";
+  /* 実践前チェック。1件でも残っていれば、生成AIを使う設定では教材を開かない */
   KG.preflight = (set, duration = null) => [
     ...KG.checkProblemSet(set, duration).map(x => ({ ...x, stop: !!(x.structure || x.unset) })),
-    ...(KG.config.flow.endpoint ? [] : [{ message: "判定に使う生成AIの接続先（config.js の flow.endpoint）が未設定です。", unset: true, stop: true }])
+    ...(KG.config.flow.endpoint && KG.config.flow.judge === "api" ? [] : [{ message: "判定は模擬です。生成AIの接続先（config.js の flow.endpoint と flow.judge）が未設定です。", unset: true, stop: true }])
   ];
 
   /* デモ用スライドの時刻を当てはめた教材設定を作る。元の設定は変えない */

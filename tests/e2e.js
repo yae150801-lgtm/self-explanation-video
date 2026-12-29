@@ -12,6 +12,8 @@
     f.src = "../index.html?sandbox=1&t=" + Date.now() + hash;
     await until(() => f.contentWindow.KG?.app && (hash ? f.contentDocument.querySelector("#chapters button") : f.contentDocument.querySelector("#toc a")));
     W = f.contentWindow; K = W.KG; $ = id => W.document.getElementById(id);
+    /* ここは以前の方式の教材のテスト。目次では要素別支援の教材に置き換わっているので、元の教材を目次に戻して確かめる */
+    K.catalog.items = K.catalog.items.filter(x => !x.flow); delete K.catalog.get("sine-law-01").listed; if (!hash) K.app.show("toc");
     W.addEventListener("error", e => errors.push(e.message)); await wait(200);
   };
   const q = s => W.document.querySelector(s);

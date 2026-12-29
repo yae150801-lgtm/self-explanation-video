@@ -7,6 +7,7 @@
  * どちらも作成画面（教材スタジオ）が書き出す。手で編集してもよい。
  *   planned: false にすると、教材のない内容を目次に出さない。hidden は隠す内容、extra は作成者が足した内容。
  *   listed: false の教材は目次に出さず、アドレス（#教材ID）でだけ開ける。隠すだけで、アクセス制限ではない。
+ *   problems/index.json の replaces: "教材ID" は、目次でその教材の代わりに出す（元の教材は消さず、アドレスで開ける）。
  * builtin: true の教材は、lesson-data.js のデモ教材を使う。
  * ===================================================================== */
 window.KG = window.KG || {};
@@ -72,7 +73,14 @@ window.KG = window.KG || {};
         console.warn(e); this.failed = location.protocol !== "file:"; this.items = [demo()];
       }
       /* 要素別支援の教材（problems/）。読み込めなくても、ほかの教材は使える */
-      try { for (const x of KG.normalizeCatalog(await json(KG.config.flow.catalogUrl)).items) if (!this.get(x.id)) { if (KG.demo) delete x.listed; this.items.push({ ...x, flow: true }); } }
+      try {
+        const raw = await json(KG.config.flow.catalogUrl);
+        for (const x of KG.normalizeCatalog(raw).items) if (!this.get(x.id)) {
+          if (KG.demo) delete x.listed;
+          const old = this.get(raw.items.find(y => y.id === x.id).replaces); if (old && x.listed !== false) old.listed = false;
+          this.items.push({ ...x, flow: true });
+        }
+      }
       catch (e) { console.warn(e); }
     },
     get(id) { return this.items.find(x => x.id === id); },

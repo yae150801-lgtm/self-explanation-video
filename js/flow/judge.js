@@ -16,7 +16,7 @@ window.KG = window.KG || {};
   KG.judgeRequest = (set, p, rec, answer) => ({
     lesson: { id: set.id, version: set.version, subject: set.subject, title: set.title },
     problem: { id: p.id, version: p.version, problem: p.problem, shownStep: p.shownStep, elements: p.elements.map(({ id, kind, goal, requires }) => ({ id, kind, goal, requires })), modelAnswer: p.modelAnswer },
-    originalQuestion: p.question, lastQuestion: { ...rec.lastQuestion }, target: rec.target,
+    originalQuestion: p.question, lastQuestion: { id: rec.lastQuestion.id, text: rec.lastQuestion.text }, target: rec.target,
     history: rec.history.filter(m => m.text).map(m => ({ id: m.id, role: m.who === "me" ? "student" : "ai", text: m.text })),
     answer: { id: answer.id, text: answer.text },
     versions: { criteria: KG.FLOW_VERSION.criteria, prompt: KG.FLOW_VERSION.prompt }
@@ -70,7 +70,10 @@ window.KG = window.KG || {};
   /* 「わかりません」ボタン。意味の判定が要らないので、AIには送らない */
   KG.unknownJudgement = (p, answer) => KG.buildJudgement(p, answer, { type: "unknown", turn: [0, null] });
 
-  /* ---------- デモ判定 ---------- */
+  /* 手で「わからない」とだけ書いた場合。「正弦定理がわからない」のように内容があるものは含めない */
+  KG.isUnknown = text => /^(すみません|えっと|うーん|正直|全然|ぜんぜん|全く|まったく|よく|あまり|まだ|何も|なにも)*(わか|分か|解か|判|解)(りません|りませんでした|らない|らなかった|んない|らん|らないです|んないです|らなかったです)[ー〜~…！!？?]*$/.test(String(text).normalize("NFKC").replace(/[\s。、.,]/g, ""));
+
+  /* ---------- 模擬判定 ---------- */
   const flat = v => String(v).normalize("NFKC").replace(/[\s。、.]/g, "");
   const byWords = (demo, p, req) => {
     const R = demo.rules, r = KG.mockEvaluate({ lesson: { rubric: KG.DEFAULT_LESSON.rubric }, point: { question: p.question, ...R }, answer: req.answer.text, shownTexts: [p.modelAnswer, ...req.history.filter(m => m.role === "ai").map(m => m.text)] });
@@ -81,12 +84,15 @@ window.KG = window.KG || {};
     if (r.justification.score) p.elements.filter(e => e.kind === "reasoning").forEach(e => { states[e.id] = r.justification.score === 2 ? "met" : "partial"; });
     /* 「向かい側の角」のような短い答えは、直前の問いの対象に照らして読む */
     if (!states[req.target] && demo.context?.[req.target] && KG.text.anyOf(demo.context[req.target], KG.text.normalize(req.answer.text))) states[req.target] = "met";
+    const hit = list => list?.[req.target] && KG.text.anyOf(list[req.target], KG.text.normalize(req.answer.text));
+    if (!states[req.target] && hit(demo.contextWrong)) { states[req.target] = "incorrect"; return { type: "answer", turn: [1, 0], states }; }
+    if (!Object.keys(states).length && r.relevance.value !== "related" && !R.offTopic.keywords.split("、").some(w => req.answer.text.includes(w)) && hit(demo.contextNear)) return { type: "answer", turn: [1, 1], states }; // 問いに沿っているが、まだ足りない
     const rel = r.relevance.value === "related" || Object.keys(states).length ? 1 : 0, said = req.history.some(m => m.role === "student" && m.id !== req.answer.id);
     return { type: rel ? "answer" : "off_topic", turn: [rel, Object.keys(states).length && acc === null ? 1 : acc], original: [rel || (said ? 1 : 0), Object.keys(states).length && acc === null ? 1 : acc], states, review: !rel && acc === null };
   };
   KG.judges = {
     demo: {
-      name: "demo", speaker: "AI（デモ判定）", notice: "デモ判定（生成AIには未接続）",
+      name: "demo", speaker: "AI（模擬）", notice: "模擬応答（生成AIには未接続）",
       force: null, // デモ操作で選んだ判定。{ fail:"network"|"invalid" } または buildJudgement の指定
       async judge(req, set) {
         await new Promise(r => setTimeout(r, KG.sandbox ? 30 : 600));

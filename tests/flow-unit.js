@@ -50,7 +50,7 @@ window.flowUnit = async (raw, report) => {
   t("T04 再構成でも未達なら、模範解答と自己評価へ。通常の支援に戻らない", a.rec.phase === "selfEval" && a.path() === "解説" && a.rec.endReason === "model_unmet" && a.rec.rewriteUsed === 1, [a.rec.phase, a.path()]);
 
   a = talk().say("正弦定理を使うため").say("辺と角").say("辺と角");
-  t("T05 E2の支援2回でも未達なら、E2だけを補ってR1の1回目を問う", a.path() === "E21D E22D 補E2 R11E" && a.text() === "長さがわかっている辺cと、その対角Cを一組として使います。この組がそろうと、正弦定理を使って何ができるようになりますか？", [a.path(), a.text()]);
+  t("T05 E2の支援2回でも未達なら、E2だけを補ってR1の1回目を問う", a.path() === "E21D E22D 補E2 R11E" && a.text() === P.supplements.E2 + "では、辺cと角Cの組がそろうことで、正弦定理を使って何ができるようになりますか？" && a.text().startsWith("正弦定理では、辺とその対角の組を利用します。今回は"), [a.path(), a.text()]);
   t("T05 補った直後の完全性は1のまま", a.rec.latest.completeness === 1 && a.rec.elements.E2.supplied && a.rec.elements.E2.state === "missing", a.rec.elements.E2);
   a.say("cがわかってるからCを出せば正弦定理が使えるから");
   t("T05 補ったあとに自分で説明すれば、減点せずに達成とする", code(a.rec.final) === "1/1/2/2" && a.rec.endReason === "supported", code(a.rec.final));
@@ -165,11 +165,56 @@ window.flowUnit = async (raw, report) => {
   a = talk(other).say("計算しやすい", S({})).say("計算しやすい", S({})).say("計算しやすい", S({}));
   t("別の問題、別の要素数、別の支援回数でも動く", a.path() === "K11D 補K1 W11E 解説" && !KG.checkProblemSet(KG.normalizeProblemSet({ ...one, id: "x1" })).some(e => e.structure), a.path());
 
-  /* 語句によるデモ判定（発言例にない文のとき） */
+  /* 語句による模擬判定（発言例にない文のとき） */
   const by = async (text, target = null, before = []) => { const rec = F.start(P, F.newRecord(P)).rec; rec.target = target; before.forEach((x, i) => rec.history.push({ id: "S" + (i + 1), who: "me", text: x })); const ans = { id: "S" + (before.length + 1), text }; const r = await KG.judges.demo.judge(KG.judgeRequest(set, P, rec, ans), set); const j = KG.checkJudgement(r.judgement, P, [...rec.history.filter(m => m.who === "me"), ans]); return `${j.answerType} ${j.turn.relevance}${j.turn.accuracy ?? "-"} ${j.elements.map(e => ({ met: "○", partial: "△", missing: "－", incorrect: "×" }[e.state])).join("")}`; };
-  for (const [text, target, want] of [["辺cとその対角Cがそろうと、正弦定理が使えるから", null, "answer 11 ○○○"], ["正弦定理を利用したいから", null, "answer 11 ○－△"], ["余弦定理を使うからです", null, "answer 10 ×－－"], ["分からない", null, "unknown 0- －－－"], ["180度から引くと出るから", null, "off_topic 01 －－－"], ["角Cです", "E2", "answer 11 －○－"], ["三平方の定理", null, "off_topic 0- －－－"]]) {
+  for (const [text, target, want] of [["辺cとその対角Cがそろうと、正弦定理が使えるから", null, "answer 11 ○○○"], ["正弦定理を利用したいから", null, "answer 11 ○－△"], ["余弦定理を使うからです", null, "answer 10 ×－－"], ["分からない", null, "unknown 0- －－－"], ["180度から引くと出るから", null, "off_topic 01 －－－"], ["角Cです", "E2", "answer 11 －○－"], ["三平方の定理", null, "off_topic 0- －－－"], ["角Aです", "E2", "answer 10 －×－"], ["Cです", "E2", "answer 11 －○－"], ["辺と角の組が必要です", "E2", "answer 11 －－－"], ["辺aが求められる", "R1", "answer 11 －－－"], ["内角の和が180度だから", "E2", "off_topic 01 －－－"]]) {
     const got = await by(text, target); t(`語句によるデモ判定「${text}」`, got === want, got);
   }
+  /* 8パターン。生徒の文を模擬判定に渡し、判定、検査、遷移を通しで確かめる */
+  const chat = async (...says) => {
+    const T = talk();
+    for (const text of says) {
+      const ans = { id: F.nextAnswerId(T.rec), text }, turns = [...T.rec.history.filter(m => m.who === "me"), ans];
+      if (T.rec.phase === "choose") { T.choose(text); continue; }
+      const j = KG.isUnknown(text) ? KG.unknownJudgement(P, ans) : (await KG.judges.demo.judge(KG.judgeRequest(set, P, T.rec, ans), set)).judgement;
+      const r = F.answer(P, T.rec, ans, KG.checkJudgement(j, P, turns)); T.rec = r.rec; T.log.push(...r.events); T.last = r;
+    }
+    return T;
+  };
+  const FULL = "辺cの長さがわかっているので、その対角Cを求めることで正弦定理が使えるからです。", DIALOG = ["正弦定理を使うためです。", "辺の長さと角度です。", "向かい側にある角Cです。", "辺cと角Cの組がそろうからです。", FULL];
+  a = await chat("正弦定理を使うために、長さがわかっている辺cとその向かい側の角Cの組が必要だからです。");
+  t("① 初回から十分な説明：支援も自己評価もなく終了", a.path() === "" && a.rec.phase === "done" && a.rec.endReason === "first" && code(a.rec.final) === "1/1/2/2", [a.path(), a.rec.phase]);
+  a = await chat(...DIALOG.slice(0, 3));
+  t("② 一部不足（期待する対話の3回答目）：模範解答を出さず、R1の1回目へ", a.path() === "E21D E22D R11E" && a.rec.phase === "ask" && a.rec.elements.E1.supports === 0 && a.rec.elements.E2.supports === 2 && a.rec.elements.R1.supports === 1, a.path());
+  b = await chat(...DIALOG.slice(0, 4));
+  t("② 期待する対話の4回答目：R1の2回目と動画推薦", b.path() === "E21D E22D R11E R12E" && b.ev("recommend").length === 2, b.path());
+  a = await chat(...DIALOG);
+  t("② 期待する対話の5回答目：達成し、肯定して終了", a.rec.endReason === "supported" && a.rec.answers === 5 && a.text().startsWith("その通りです") && code(a.rec.final) === "1/1/2/2", [a.rec.endReason, a.path()]);
+  a = await chat("余弦定理を使うためです。", "余弦定理だと思います。", "正弦定理を使うためです。");
+  t("③ 数学的な誤り：1回目は誤りと告げず、2回目に明示し、直したら次の要素へ", a.path() === "E11C E12C E21D" && a.rec.elements.E1.state === "met" && a.rec.latest.accuracy === 1, [a.path(), code(a.rec.latest)]);
+  a = await chat("正弦定理を使います。辺cの長さがわかっていて、その対角は角Cです。");
+  t("④ 理由づけのみ不足：完全性2・理由づけ0で、R1だけを支援", code(a.rec.latest) === "1/1/2/0" && a.path() === "R11E", [code(a.rec.latest), a.path()]);
+  a = await chat("計算しやすいから", "正弦定理を使うためです。", "向かい側にある角Cです。");
+  t("⑤ 複数の要素が不足：E1、E2、R1の順に一つずつ支援", /^E11[BD] E21D R11E$/.test(a.path()), a.path());
+  a = await chat("わからない", "分かりません", "わかんない");
+  t("⑥ 「わかりません」を3回：書き方が違っても数え、選択肢を出す", a.path() === "E11A E12A 選択" && a.rec.phase === "choose", a.path());
+  a = await chat("わからない", "分かりません", "わかんない", "continue", ...Array(12).fill("わかりません").slice(0, 3), "continue", "わかりません", "わかりません", "わかりません");
+  t("⑥ 繰り返しても、同じ段階で選択肢を重ねて出さず、必ず先へ進む", new Set(a.ev("choice_shown").map(e => e.element + e.stage)).size === a.ev("choice_shown").length && a.path().includes("補E1") && a.path().includes("補E2"), a.path());
+  a = await chat("余弦定理を使うためです。", "正弦定理を使うためです。", "やっぱり余弦定理を使います。");
+  t("⑦ 達成した要素の再否定：E1の回数を引き継いで2回目。履歴も残る", a.path() === "E11C E21D E12C" && a.rec.elements.E1.supports === 2 && a.rec.elements.E1.past.map(x => x.to).join() === "incorrect,met,incorrect", [a.path(), a.rec.elements.E1.past]);
+  a = await chat("正弦定理です。", "辺の長さと角度です。", "辺の長さと角度です。", "辺の長さと角度です。", "辺の長さと角度です。");
+  t("⑧ 補完後も説明できない：E2だけを補い、R1を2回支援して、模範解答と自己評価へ", a.path() === "E21D E22D 補E2 R11E R12E 解説" && a.rec.elements.E2.supplied && a.rec.elements.E2.state !== "met" && a.rec.phase === "selfEval", [a.path(), code(a.rec.latest)]);
+  a = await chat("正弦定理を使うためです。", "辺の長さと角度です。", "辺の長さと角度です。", "辺の長さと角度です。", "辺の長さと角度です。");
+  t("⑧ 理由づけ1点が残れば、ヒントのない再構成を1回だけ行う", a.path() === "E21D E22D 補E2 R11E R12E 再構成" && a.text() === "では、ここまで考えたことを踏まえて、なぜ最初に角Cを求めたのか、自分の言葉でまとめて説明してみましょう。", [a.path(), a.text()]);
+  for (const [text, want] of [["正弦定理を使うためです。", "1/1/1/1"], ["正弦定理を使います。辺cの長さがわかっていて、その対角は角Cです。", "1/1/2/0"], ["cがわかってるからCを出せば正弦定理が使えるから。", "1/1/2/2"], ["正弦定理を使うために、長さがわかっている辺cとその向かい側の角Cの組が必要だからです。", "1/1/2/2"]]) { a = await chat(text); t(`評価例「${text}」は ${want}`, code(a.rec.first) === want, code(a.rec.first)); }
+  t("「わからない」だけの回答を、内容のある回答と区別する", ["わからない", "分かりません。", "わかんない", "全然わからないです", "わからん！", "まったく分からない…"].every(KG.isUnknown) && !["正弦定理がわからない", "わからないけど公式", "角Cがわかるから", "わかりました", ""].some(KG.isUnknown));
+
+  /* 再視聴のあとの問い */
+  a = talk().say("正弦定理を使うため").say("辺と角"); const keep = JSON.stringify([a.rec.elements, a.rec.lastQuestion, a.rec.target, a.rec.answers]); b = F.reask(P, a.rec);
+  t("再視聴のあとは、直前の問いを示し直す（回数、達成、対象、元の問いは変えない）", b.rec.history.pop().text === "動画で確認したことを踏まえて、辺cとどのような位置関係にある角が必要か考えてみましょう。" && JSON.stringify([b.rec.elements, b.rec.lastQuestion, b.rec.target, b.rec.answers]) === keep);
+  a.say("向かい側の角C").say("向かい合う辺と角を使う定理だから"); b = F.reask(P, a.rec);
+  t("再掲用の文がない問いは、直前の問いをそのまま示す", b.rec.history.pop().text.endsWith("\n" + a.rec.lastQuestion.text) && a.rec.target === "R1");
+
   /* 判定に渡す内容 */
   const req = KG.judgeRequest(set, P, a.rec, { id: "S9", text: "x" });
   t("判定に、支援回数、残り回数、動画の区間を渡さない", !/supports|clip|startSec|unknownStreak|learner/.test(JSON.stringify(req)));

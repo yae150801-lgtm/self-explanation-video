@@ -7,10 +7,11 @@
       "subject": "数学Ⅰ",
       "unit": "図形と計量",
       "topic": "M1-2-04",
-      "title": "正弦定理の利用（要素別支援）",
-      "description": "2つの角と1つの辺から、残りの辺の長さを求めます。",
+      "title": "正弦定理の利用",
+      "description": "2つの角と1つの辺が分かっている三角形で、残りの辺の長さを求めます。",
+      "duration": 110,
       "points": 1,
-      "listed": false
+      "replaces": "sine-law-01"
     }
   ]
 }

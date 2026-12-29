@@ -25,7 +25,8 @@ KG.config = {
   /* 要素別支援の教材（problems/）の設定 */
   flow: {
     catalogUrl: "problems/index.json",
-    endpoint: "",                // 判定用サーバーのアドレス。空なら未接続で、デモ（?demo=1）だけが使える
+    judge: "mock",               // 判定: "mock"（模擬判定。通信しない）または "api"（生成AI。endpoint も必要）
+    endpoint: "",                // 判定用サーバーのアドレス
     responder: "template",       // 支援文: "template"（教材設定の定型文）または "api"（失敗したら定型文）
     timeoutMs: 30000
   }
