@@ -25,13 +25,15 @@ window.KG = window.KG || {};
   /* Ver.2は "kg2." の領域を使う。Ver.1の "kg." は読むだけで、書き換えも削除もしない。
      URLに ?sandbox=1 を付けると、別の領域を使う試用モードになる（自動テストでも使用）。 */
   KG.sandbox = new URLSearchParams(location.search).has("sandbox");
-  const PRE = KG.sandbox ? "kgtest." : "kg2.";
+  /* ?demo=1 はデモ。研究用のデータと混ざらないよう、保存する領域を分ける */
+  KG.demo = new URLSearchParams(location.search).has("demo");
+  const PRE = KG.sandbox ? "kgtest." : KG.demo ? "kgdemo." : "kg2.";
   KG.store = {
     get(k, d = null) { try { const v = localStorage.getItem(PRE + k); return v === null ? mem[k] ?? d : JSON.parse(v); } catch { return mem[k] ?? d; } },
     set(k, v) { mem[k] = v; try { localStorage.setItem(PRE + k, JSON.stringify(v)); return true; } catch { return false; } },
     del(k) { delete mem[k]; try { localStorage.removeItem(PRE + k); } catch {} },
     keys(start) { const k = new Set(Object.keys(mem)); try { Object.keys(localStorage).forEach(x => x.startsWith(PRE) && k.add(x.slice(PRE.length))); } catch {} return [...k].filter(x => x.startsWith(start)); },
-    v1(k) { if (KG.sandbox) return null; try { return JSON.parse(localStorage.getItem("kg." + k)); } catch { return null; } }
+    v1(k) { if (KG.sandbox || KG.demo) return null; try { return JSON.parse(localStorage.getItem("kg." + k)); } catch { return null; } }
   };
 
   let tt;

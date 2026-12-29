@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "title": "要素別支援の教材",
+  "items": [
+    {
+      "id": "sine-01",
+      "subject": "数学Ⅰ",
+      "unit": "図形と計量",
+      "topic": "M1-2-04",
+      "title": "正弦定理の利用（要素別支援）",
+      "description": "2つの角と1つの辺から、残りの辺の長さを求めます。",
+      "points": 1,
+      "listed": false
+    }
+  ]
+}

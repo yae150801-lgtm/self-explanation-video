@@ -71,10 +71,13 @@ window.KG = window.KG || {};
       catch (e) { // index.html を直接開いた場合など。デモ教材だけは使えるようにする
         console.warn(e); this.failed = location.protocol !== "file:"; this.items = [demo()];
       }
+      /* 要素別支援の教材（problems/）。読み込めなくても、ほかの教材は使える */
+      try { for (const x of KG.normalizeCatalog(await json(KG.config.flow.catalogUrl)).items) if (!this.get(x.id)) { if (KG.demo) delete x.listed; this.items.push({ ...x, flow: true }); } }
+      catch (e) { console.warn(e); }
     },
     get(id) { return this.items.find(x => x.id === id); },
     /* 目次の並びで次の教材。目次に載せない教材からは、ほかの教材に誘導しない */
     next(id) { const l = KG.outline(this).flatMap(g => g.units.flatMap(u => u.topics.flatMap(t => t.items))), i = l.findIndex(x => x.id === id); return i < 0 ? undefined : l[i + 1]; },
-    async lesson(item) { return KG.normalizeLesson(item.builtin ? KG.DEFAULT_LESSON : await json(`lessons/${item.id}/lesson.json`)); }
+    async lesson(item) { if (item.flow) return KG.normalizeProblemSet(KG.problemDraft(item.id) || await json(`problems/${item.id}.json`)); return KG.normalizeLesson(item.builtin ? KG.DEFAULT_LESSON : await json(`lessons/${item.id}/lesson.json`)); }
   };
 }

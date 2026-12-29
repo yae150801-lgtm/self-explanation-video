@@ -12,6 +12,7 @@
 <body>
 
 <div id="sandbox" hidden>試用モード：ここでの操作は、通常の学習記録や設定とは別に保存されます。</div>
+<div id="demo-tag" hidden><b>デモ</b>　判定はデモ用です。ここでの操作は、研究用の記録とは別に保存されます。</div>
 <header class="top">
   <a id="to-toc" class="ghost" href="#" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg><span>目次</span></a>
   <div class="names"><span id="h-subject"></span><h1 id="h-title"></h1></div>
@@ -23,6 +24,7 @@
     <button id="menu-btn" class="ghost" aria-haspopup="true" aria-expanded="false" aria-controls="menu">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg><span>設定</span></button>
     <div id="menu" hidden>
+      <button id="end-class" data-flow="stop" hidden>途中で保存して終える</button>
       <button id="restart" data-act="restart">最初から学習する</button>
       <div id="staff"><hr>
       <p>教員・研究者用</p>
@@ -65,6 +67,7 @@
       </div>
     </div>
     <nav id="chapters" aria-label="チャプター"></nav>
+    <div id="demo" hidden></div>
   </section>
 
   <section class="right" aria-label="自己説明と対話">
@@ -74,7 +77,7 @@
     <form id="composer">
       <div id="symbols" hidden role="group" aria-label="数学記号"></div>
       <textarea id="answer" rows="3" maxlength="3000" aria-label="あなたの説明"></textarea>
-      <div class="send"><button type="button" id="sym-btn" class="line" aria-expanded="false" aria-controls="symbols">数学記号</button><span id="hint">Ctrl＋Enterでも送信</span><button id="send" class="solid">送信</button></div>
+      <div class="send"><button type="button" id="sym-btn" class="line" aria-expanded="false" aria-controls="symbols">数学記号</button><button type="button" id="dontknow" class="line" hidden>わかりません</button><span id="hint">Ctrl＋Enterでも送信</span><button id="send" class="solid">送信</button></div>
     </form>
   </section>
 </main>
@@ -82,6 +85,7 @@
 <main id="done" class="sheet" hidden></main>
 <main id="logs" class="sheet" hidden></main>
 <main id="research" class="sheet" hidden></main>
+<main id="setup" class="sheet" hidden></main>
 
 <div id="toast" role="status"></div>
 <dialog id="ask"><form method="dialog"><p id="ask-msg"></p><div class="acts"><button class="line" value="">取り消す</button><button class="solid" id="ask-ok" value="ok">実行する</button></div></form></dialog>
@@ -115,8 +119,18 @@
 <script src="js/explain/explain-view.js"></script>
 <!-- 学習ログ -->
 <script src="js/log/logger.js"></script>
+<script src="js/flow/flow-log.js"></script>
+<script src="js/flow/flow-log-view.js"></script>
 <script src="js/log/log-view.js"></script>
 <script src="js/log/research-view.js"></script>
+<!-- 要素別支援の教材（problems/） -->
+<script src="js/flow/problem.js"></script>
+<script src="js/flow/judge.js"></script>
+<script src="js/flow/flow.js"></script>
+<script src="js/flow/flow-view.js"></script>
+<script src="js/flow/flow-app.js"></script>
+<script src="js/flow/demo-view.js"></script>
+<script src="js/flow/setup-view.js"></script>
 <!-- 教員用画面と全体の流れ -->
 <script src="js/app.js"></script>
 </body>

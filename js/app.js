@@ -215,30 +215,33 @@
   };
 
   /* ---------- 画面の切り替え ---------- */
-  const STAFF = ["logs", "research"];
+  const STAFF = ["logs", "research", "setup"];
   function show(v) {
-    if (v === "learn" && !S) v = "toc";
-    if (v !== "learn") { video.stop(); save(); }
+    const flow = KG.flowApp.open;
+    if (v === "learn" && !S && !flow) v = "toc";
+    if (v !== "learn") { video.stop(); save(); KG.flowApp.save(); }
     for (const id of ["toc", "learn", "done", ...STAFF]) $(id).hidden = id !== v;
     if (v === "toc") KG.catalogView.open(lost, place);
-    if (v === "done") renderDone();
+    if (v === "done") flow ? KG.flowApp.renderDone() : renderDone();
+    if (v === "setup") KG.setupView.open();
     if (v === "logs") KG.logView.open();
     if (v === "research") KG.researchView.open();
     const inLesson = v === "learn" || v === "done";
     document.body.classList.toggle("staff", STAFF.includes(v));
     $("progress").hidden = $("to-toc").hidden = $("restart").hidden = !inLesson;
     $("menuwrap").hidden = !inLesson && !staffMenu;
+    $("end-class").hidden = !flow || v !== "learn";
     $("h-subject").textContent = inLesson ? [KG.lesson.subject, KG.lesson.unit].filter(Boolean).join("　") : "";
     $("h-title").textContent = inLesson ? KG.lesson.title : KG.catalog.title;
     document.title = (inLesson ? KG.lesson.title + "｜" : "") + KG.catalog.title;
-    if (v === "learn") { renderPanel(); paint(); }
+    if (v === "learn") { if (flow) { KG.flowApp.render(); KG.flowApp.paint(); } else { renderPanel(); paint(); } }
     if (v !== "toc" || !place) scrollTo(0, 0);
   }
 
   /* ---------- 教材を開く ----------
      アドレスの # の後ろが教材ID。空なら目次、M1-2 のような番号なら目次のその場所を表示する */
   let lost = false, place = "";
-  const leave = () => { if (!S) return; video.stop(); save(); run++; busy = false; self = null; video.close(); S = null; };
+  const leave = () => { KG.flowApp.close(); if (!S) return; video.stop(); save(); run++; busy = false; self = null; video.close(); S = null; };
   const openLesson = async item => {
     leave();
     const mine = ++run;
@@ -246,7 +249,8 @@
     try { L = await KG.catalog.lesson(item); }
     catch (e) { console.error(e); if (mine === run) { show("toc"); toast("教材を読み込めませんでした。通信の状態を確認して、もう一度選んでください。"); } return; }
     if (mine !== run) return;
-    KG.lesson = L;
+    if (item.flow) return openFlow(L);
+    KG.lesson = L; bindPanel(); video.setHooks(hooks);
     const old = store.get(key()), blank = fresh();
     /* 教材が更新されていたら、最初から始める */
     const usable = old && old.pts && old.rev === blank.rev;
@@ -264,6 +268,14 @@
     panel.draft = S.draft || "";
     if (L.video.src) video.useUrl(L.video.src); else video.useDemo(L.video.demoDeck);
     show("learn");
+  };
+  /* 要素別支援の教材。設定に誤りがある教材と、研究用なのに準備が済んでいない教材は開かない */
+  const openFlow = set => {
+    KG.setupSource = KG.exportProblemSet(set); KG.log.detach();
+    const wrong = KG.demo ? KG.checkProblemSet(set).filter(x => x.structure) : KG.preflight(set).filter(x => x.stop);
+    if (wrong.length) { wrong.forEach(x => console.warn(x.message)); show(staffMenu ? "setup" : "toc"); return toast(staffMenu ? "実践前チェックに、残っている項目があります。" : "この教材は準備中です。"); }
+    KG.flowApp.start(set);
+    show(KG.flowApp.state().S.stopped ? "done" : "learn");
   };
   const route = () => {
     let id = ""; try { id = decodeURIComponent(location.hash.slice(1)); } catch {}
@@ -284,11 +296,12 @@
 
   /* 学習ログの画面などが使う操作 */
   KG.app = {
-    show,
+    show, reload: () => route(),
     get lessonOpen() { return !!S; },
-    restart() { reset(); show("learn"); },
+    restart() { if (KG.flowApp.open) KG.flowApp.restart(); else reset(); show("learn"); },
     /* 学習者が替わったとき。画面の進み具合だけを消し、ログは残す */
     newLearner() {
+      KG.flowApp.close();
       if (S) { video.stop(); run++; busy = false; self = null; video.close(); S = null; }
       store.keys("state.").forEach(store.del); store.del("done");
       if (location.hash.length > 1) location.hash = ""; else route();
@@ -296,10 +309,11 @@
   };
 
   /* ---------- メニュー ---------- */
-  const staffMenu = KG.config.staffMenu || new URLSearchParams(location.search).has("staff");
+  const staffMenu = KG.config.staffMenu || KG.demo || new URLSearchParams(location.search).has("staff");
   const bindMenu = () => {
     const menu = on => { $("menu").hidden = !on; $("menu-btn").setAttribute("aria-expanded", on); };
     $("staff").hidden = !staffMenu;
+    if (staffMenu) $("staff").insertAdjacentHTML("beforeend", `<button data-act="setup">教材設定と実践前チェック</button>`);
     $("menu-btn").onclick = () => menu($("menu").hidden);
     document.addEventListener("keydown", e => { if (e.key === "Escape") menu(false); });
     document.addEventListener("click", async e => {
@@ -319,16 +333,17 @@
   $("fatal-reload").onclick = () => location.reload();
   $("fatal-reset").onclick = () => { store.keys("state.").forEach(store.del); location.hash = ""; location.reload(); };
 
+  const bindPanel = () => panel.init({ onSubmit: submit, onReview: startReview, onContinue: goOn, onDraft: save });
   /* ---------- 起動 ---------- */
   (async () => {
     KG.lesson = KG.normalizeLesson(KG.DEFAULT_LESSON);
-    $("sandbox").hidden = !KG.sandbox;
+    $("sandbox").hidden = !KG.sandbox; $("demo-tag").hidden = !KG.demo;
     bindMenu();
-    panel.init({ onSubmit: submit, onReview: startReview, onContinue: goOn, onDraft: save });
+    bindPanel();
     video.init(hooks);
     await KG.catalog.load();
     route();
     addEventListener("hashchange", route);
-    addEventListener("pagehide", save);
+    addEventListener("pagehide", () => { save(); KG.flowApp.save(); });
   })().catch(fatal);
 }
